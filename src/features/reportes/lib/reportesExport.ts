@@ -193,6 +193,12 @@ function bolivianosLiteral(value: number) {
   return `Son: ${integerToSpanishWords(integer)} ${String(cents).padStart(2, "0")}/100 Bolivianos`;
 }
 
+// Cuenta de sector (p. ej. 39 002 000 Herramienta) distinta de costo de producción: lleva hoja propia
+// para que la suma de las hojas sea igual a las salidas del balance.
+function esOtraCuentaSector(code: string) {
+  return (code.length === 8 || code.length === 9) && code !== "100001000";
+}
+
 function costoSheetName(cuenta: {
   codigoCompleto?: string | null;
   centroCostoNombre?: string | null;
@@ -223,6 +229,7 @@ function costoSheetName(cuenta: {
   if (code.startsWith("22001") && !knownCodes.some((k) => code.includes(k))) {
     return cuenta.centroCostoNombre?.trim().toUpperCase() || code;
   }
+  if (esOtraCuentaSector(code)) return cuenta.centroCostoNombre?.trim().toUpperCase() || code;
   return "LIPEÑA";
 }
 

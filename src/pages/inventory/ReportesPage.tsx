@@ -930,6 +930,12 @@ type CostoSheet = {
   detalles: CostoCuenta["detalles"];
 };
 
+// Cuenta de sector (p. ej. 39 002 000 Herramienta) distinta de costo de producción: lleva hoja propia
+// para que la suma de las hojas sea igual a las salidas del balance.
+function esOtraCuentaSector(code: string) {
+  return (code.length === 8 || code.length === 9) && code !== "100001000";
+}
+
 function costoSheetName(cuenta: {
   codigoCompleto?: string | null;
   centroCostoNombre?: string | null;
@@ -960,6 +966,7 @@ function costoSheetName(cuenta: {
   if (code.startsWith("22001") && !knownCodes.some((k) => code.includes(k))) {
     return cuenta.centroCostoNombre?.trim().toUpperCase() || code;
   }
+  if (esOtraCuentaSector(code)) return cuenta.centroCostoNombre?.trim().toUpperCase() || code;
   return "LIPEÑA";
 }
 
@@ -1264,8 +1271,12 @@ function buildCostoSheets(response: DetalleMaterialesReportResponse): CostoSheet
         }
       ];
 
+  const hojasOtrasCuentas = new Set<string>();
   for (const cuenta of cuentas) {
     const name = costoSheetName(cuenta);
+    const code = normalizeAccountCode(cuenta.codigoCompleto);
+    if (esOtraCuentaSector(code) && name === (cuenta.centroCostoNombre?.trim().toUpperCase() || code) && !code.startsWith("22001"))
+      hojasOtrasCuentas.add(name);
     const meta = costoSheetMeta(name);
     const current = sheets.get(name);
     const dynamicCodeLine =
@@ -1347,9 +1358,10 @@ function buildCostoSheets(response: DetalleMaterialesReportResponse): CostoSheet
     .map((name) => sheets.get(name))
     .filter((sheet): sheet is CostoSheet => Boolean(sheet));
   const remainingSheets = [...sheets.values()].filter(
-    (sheet) => !allOrderedNames.includes(sheet.name)
+    (sheet) => !allOrderedNames.includes(sheet.name) && !hojasOtrasCuentas.has(sheet.name)
   );
-  const allSheets = [...firstSheets, ...remainingSheets, ...lastSheets];
+  const otrasSheets = [...sheets.values()].filter((sheet) => hojasOtrasCuentas.has(sheet.name));
+  const allSheets = [...firstSheets, ...remainingSheets, ...lastSheets, ...otrasSheets];
   let aglCounter = 0;
   return allSheets.map((sheet) => {
     if (!sheet.isTransport) return sheet;
