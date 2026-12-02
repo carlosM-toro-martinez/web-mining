@@ -366,23 +366,17 @@ export function exportReporteRendicionExcel(reporte: ReporteRendicion) {
     combinar(r, 2, r, 4);
   };
   filaFondo(
-    [d.saldoLabel, estilo({ borde: fino })],
+    [d.saldoLabel, estilo({ bold: true, borde: fino })],
     ["", estilo({ borde: fino })],
     ["", estilo({ borde: bordes("thin", undefined, "thin", "thin") })],
     [num(reporte.saldoAnterior), estilo({ h: "right", fmt: "#,##0.00", borde: fino })]
   );
-  filaFondo(
-    ["RECIBIDO EN EFECTIVO:", estilo({ bold: true, underline: true, borde: fino })],
-    ["", estilo({ borde: fino })],
-    ["", estilo({ borde: bordes("thin", undefined, "thin", "thin") })],
-    ["", estilo({ borde: fino })]
-  );
   for (const f of reporte.fondos) {
     filaFondo(
-      [formatFecha(f.fecha), estilo({ sz: 9, h: "center", borde: fino })],
-      [f.referencia ?? "", estilo({ sz: 9, h: "center", borde: fino })],
-      [f.descripcion ?? TIPO_MOVIMIENTO_LABEL[f.tipo] ?? f.tipo, estilo({ sz: 9, h: "left", borde: bordes("thin", undefined, "thin", "thin") })],
-      [num(Number(f.monto)), estilo({ sz: 9, h: "right", fmt: "#,##0.00", borde: fino })]
+      [formatFecha(f.fecha), estilo({ h: "left", borde: fino })],
+      [f.referencia ?? "", estilo({ borde: fino })],
+      [f.descripcion ?? TIPO_MOVIMIENTO_LABEL[f.tipo] ?? f.tipo, estilo({ borde: bordes("thin", undefined, "thin", "thin") })],
+      [num(Number(f.monto)), estilo({ h: "right", fmt: "#,##0.00", borde: fino })]
     );
   }
   const estiloTotalFondos = estilo({ bold: true, h: "center", fill: COLOR_TOTAL, borde: bordes("thin", "thin", undefined, "thin") });
@@ -495,7 +489,7 @@ export function exportReporteRendicionExcel(reporte: ReporteRendicion) {
       sheet[address].s = s;
     })
   );
-  sheet["!cols"] = [{ wch: 18.5 }, { wch: 12.83 }, { wch: 8.43 }, { wch: 8.43 }, { wch: 14.67 }, { wch: 15.67 }, { wch: 13.33 }];
+  sheet["!cols"] = [{ wch: 35.07 }, { wch: 18.07 }, { wch: 8.93 }, { wch: 8.93 }, { wch: 23.64 }, { wch: 16.21 }, { wch: 13.79 }];
   sheet["!rows"] = filas.map((_, r) => (alturas[r] ? { hpt: alturas[r] } : {}));
   sheet["!merges"] = merges;
   sheet["!margins"] = { left: 0.25, right: 0.25, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 };
