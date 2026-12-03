@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getEmisores, getEstadoSync, getFacturas, sincronizarCorreo } from "@/features/facturasElectronicas/api/facturasElectronicasApi";
+import { aplicarObvios, crearProveedorDesdeFactura, crearProveedoresSinParecido, getConciliacion, getEmisores, getEstadoSync, getFacturas, sincronizarCorreo, vincularProveedor } from "@/features/facturasElectronicas/api/facturasElectronicasApi";
 import type { FacturasQuery } from "@/features/facturasElectronicas/model/facturasElectronicas.schema";
 import { queryKeys } from "@/shared/lib/queryKeys";
 
@@ -34,3 +34,25 @@ export function useSincronizarCorreoMutation() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.facturasElectronicas.all })
   });
 }
+
+export function useConciliacionQuery(enabled = true) {
+  return useQuery({ queryKey: queryKeys.facturasElectronicas.conciliacion(), queryFn: getConciliacion, enabled, refetchOnMount: "always" });
+}
+
+// Acciones sobre proveedores: cambian datos, así que sin reintentos automáticos
+function useAccionConciliacion<TVariables>(fn: (v: TVariables) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    retry: false,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.facturasElectronicas.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.proveedores.all });
+    }
+  });
+}
+
+export const useVincularProveedorMutation = () => useAccionConciliacion(vincularProveedor);
+export const useCrearProveedorMutation = () => useAccionConciliacion(crearProveedorDesdeFactura);
+export const useCrearSinParecidoMutation = () => useAccionConciliacion(() => crearProveedoresSinParecido());
+export const useAplicarObviosMutation = () => useAccionConciliacion(() => aplicarObvios());

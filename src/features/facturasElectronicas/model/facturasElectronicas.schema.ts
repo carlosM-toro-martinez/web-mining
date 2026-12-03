@@ -72,6 +72,49 @@ export const resultadoSyncSchema = z.object({
   })
 });
 
+const proveedorLiteSchema = z.object({
+  id: numero,
+  nombre: z.string(),
+  nit: z.string().nullable().optional(),
+  razonSocial: z.string().nullable().optional(),
+  lugar: z.string().nullable().optional(),
+  contacto: z.string().nullable().optional()
+});
+
+export const filaConciliacionSchema = z.object({
+  nit: z.string(),
+  razonSocial: z.string(),
+  nombresSiat: z.array(z.string()),
+  facturas: numero,
+  vigentes: numero,
+  montoVigente: numero,
+  proveedor: proveedorLiteSchema.nullable(),
+  estado: z.enum(["LIGADO", "POR_CONFIRMAR", "SIN_PROVEEDOR", "CONFLICTO"]),
+  candidatos: z.array(proveedorLiteSchema.extend({ motivo: z.enum(["MISMO_NOMBRE", "PARECIDO"]) })),
+  obvio: proveedorLiteSchema.nullable()
+});
+
+export const conciliacionResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  data: z.object({
+    filas: z.array(filaConciliacionSchema),
+    soloSistema: z.array(proveedorLiteSchema),
+    repetidos: z.array(z.object({ motivos: z.array(z.enum(["MISMO_NIT", "MISMO_NOMBRE", "PARECIDO"])), proveedores: z.array(proveedorLiteSchema) })),
+    resumen: z.object({
+      emisores: numero,
+      ligados: numero,
+      porConfirmar: numero,
+      sinProveedor: numero,
+      obvios: numero,
+      soloSistema: numero,
+      proveedoresSinNit: numero,
+      proveedores: numero
+    })
+  })
+});
+
+export const accionConciliacionResponseSchema = z.object({ success: z.boolean().optional().default(true), data: z.unknown() });
+
 export const facturasQuerySchema = z.object({
   nit: z.string().optional(),
   estado: z.enum(["VIGENTE", "ANULADA"]).optional(),
@@ -81,6 +124,8 @@ export const facturasQuerySchema = z.object({
   sinPaginar: z.boolean().optional()
 });
 
+export type FilaConciliacion = z.infer<typeof filaConciliacionSchema>;
+export type ProveedorLite = z.infer<typeof proveedorLiteSchema>;
 export type FacturaElectronica = z.infer<typeof facturaElectronicaSchema>;
 export type EmisorResumen = z.infer<typeof emisorResumenSchema>;
 export type FacturasQuery = z.infer<typeof facturasQuerySchema>;

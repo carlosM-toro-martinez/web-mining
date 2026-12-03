@@ -79,7 +79,8 @@ export const queryKeys = {
     all: ["facturas-electronicas"] as const,
     list: (params: unknown) => [...queryKeys.facturasElectronicas.all, "list", params] as const,
     emisores: (params: unknown) => [...queryKeys.facturasElectronicas.all, "emisores", params] as const,
-    estado: () => [...queryKeys.facturasElectronicas.all, "estado"] as const
+    estado: () => [...queryKeys.facturasElectronicas.all, "estado"] as const,
+    conciliacion: () => [...queryKeys.facturasElectronicas.all, "conciliacion"] as const
   },
   solicitudesPago: {
     all: ["solicitudes-pago"] as const,

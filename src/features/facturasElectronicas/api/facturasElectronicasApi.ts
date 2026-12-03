@@ -2,6 +2,8 @@ import { httpClient } from "@/shared/api/core/httpClient";
 import { getRequest, postRequest } from "@/shared/api/core/request";
 import { apiEndpoints } from "@/shared/api/endpoints";
 import {
+  accionConciliacionResponseSchema,
+  conciliacionResponseSchema,
   emisoresResponseSchema,
   estadoSyncSchema,
   facturasListResponseSchema,
@@ -33,3 +35,17 @@ export async function descargarPdfFactura(id: string): Promise<Blob> {
   const respuesta = await httpClient.get(endpoints.pdf(id), { responseType: "blob" });
   return respuesta.data as Blob;
 }
+
+export const getConciliacion = () => getRequest({ url: endpoints.conciliacion, schema: conciliacionResponseSchema });
+
+export const aplicarObvios = () =>
+  postRequest({ url: endpoints.aplicarObvios, body: {}, config: { params: { simular: "false" } }, schema: accionConciliacionResponseSchema });
+
+export const vincularProveedor = (body: { nit: string; proveedorId: number; actualizarNombre?: boolean }) =>
+  postRequest({ url: endpoints.vincular, body, schema: accionConciliacionResponseSchema });
+
+export const crearProveedorDesdeFactura = (nit: string) =>
+  postRequest({ url: endpoints.crearProveedor, body: { nit }, schema: accionConciliacionResponseSchema });
+
+export const crearProveedoresSinParecido = () =>
+  postRequest({ url: endpoints.crearSinParecido, body: {}, schema: accionConciliacionResponseSchema });

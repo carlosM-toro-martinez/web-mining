@@ -6,6 +6,7 @@ import { useEmisoresQuery, useEstadoSyncQuery, useFacturasQuery, useSincronizarC
 import type { EmisorResumen, FacturaElectronica } from "@/features/facturasElectronicas/model/facturasElectronicas.schema";
 import { formatBs } from "@/features/solicitudesPago/lib/etiquetas";
 import { ApiError, mensajeDeError } from "@/shared/api/core/apiError";
+import { ProveedoresPanel } from "@/features/facturasElectronicas/ui/ProveedoresPanel";
 import { SubrouteBackButton } from "@/shared/ui/SubrouteBackButton";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
@@ -21,7 +22,7 @@ const rangoMes = (anio: number, mes: number) => ({ desde: iso(new Date(anio, mes
 const fechaHora = (valor: string) =>
   new Date(valor).toLocaleString("es-BO", { timeZone: "America/La_Paz", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
-type Vista = "PROVEEDOR" | "FACTURAS";
+type Vista = "PROVEEDORES" | "PROVEEDOR" | "FACTURAS";
 type FiltroEstado = "TODAS" | "VIGENTE" | "ANULADA";
 
 function Insignia({ estado }: { estado: FacturaElectronica["estado"] }) {
@@ -163,12 +164,12 @@ export function FacturasElectronicasPage() {
   const [hasta, setHasta] = useState(`${ahora.getFullYear()}-12-31`);
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState<FiltroEstado>("TODAS");
-  const [vista, setVista] = useState<Vista>("PROVEEDOR");
+  const [vista, setVista] = useState<Vista>("PROVEEDORES");
   const [nit, setNit] = useState<string | null>(null);
   const [abierta, setAbierta] = useState<FacturaElectronica | null>(null);
   const rangoValido = Boolean(desde) && Boolean(hasta) && desde <= hasta;
 
-  const emisores = useEmisoresQuery({ desde, hasta, busqueda: busqueda.trim() }, rangoValido);
+  const emisores = useEmisoresQuery({ desde, hasta, busqueda: busqueda.trim() }, rangoValido && vista !== "PROVEEDORES");
   const lista = useFacturasQuery(
     { desde, hasta, sinPaginar: true, ...(nit ? { nit } : {}), ...(estado !== "TODAS" ? { estado } : {}), ...(busqueda.trim() ? { busqueda: busqueda.trim() } : {}) },
     rangoValido && vista === "FACTURAS"
@@ -206,7 +207,7 @@ export function FacturasElectronicasPage() {
   }
 
   const s = sync.data?.data;
-  const errorLista = vista === "FACTURAS" ? lista.error : emisores.error;
+  const errorLista = vista === "FACTURAS" ? lista.error : vista === "PROVEEDOR" ? emisores.error : null;
 
   return (
     <section className="space-y-6 text-[var(--color-on-surface)]">
@@ -243,6 +244,8 @@ export function FacturasElectronicasPage() {
         </p>
       </header>
 
+      {vista !== "PROVEEDORES" ? (
+        <>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
           Desde
@@ -295,16 +298,19 @@ export function FacturasElectronicasPage() {
         ))}
       </div>
 
+        </>
+      ) : null}
+
       <article className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          {(["PROVEEDOR", "FACTURAS"] as const).map((v) => (
+          {(["PROVEEDORES", "PROVEEDOR", "FACTURAS"] as const).map((v) => (
             <button
               key={v}
               type="button"
-              onClick={() => { setVista(v); if (v === "PROVEEDOR") setNit(null); }}
+              onClick={() => { setVista(v); if (v !== "FACTURAS") setNit(null); }}
               className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${vista === v ? "bg-[var(--color-primary)]/14 text-[var(--color-primary)]" : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)]"}`}
             >
-              {v === "PROVEEDOR" ? "Por proveedor (NIT)" : "Todas las facturas"}
+              {v === "PROVEEDORES" ? "Proveedores" : v === "PROVEEDOR" ? "Resumen por NIT" : "Todas las facturas"}
             </button>
           ))}
           {nit ? (
@@ -323,6 +329,8 @@ export function FacturasElectronicasPage() {
             </p>
             <button type="button" className={botonSecundario} onClick={() => { void emisores.refetch(); void lista.refetch(); }}>Reintentar</button>
           </div>
+        ) : vista === "PROVEEDORES" ? (
+          <ProveedoresPanel />
         ) : vista === "PROVEEDOR" ? (
           emisores.isLoading ? (
             <p className="py-8 text-center text-sm text-[var(--color-on-surface-variant)]">Cargando...</p>
