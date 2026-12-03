@@ -113,7 +113,8 @@ export const defaultsResponseSchema = z.object({
   data: z.object({
     siguienteNumero: numero,
     solicitadoPor: z.string(),
-    firmas: z.record(z.string(), z.object({ nombre: z.string(), cargo: z.string().nullable() }))
+    firmas: z.record(z.string(), z.object({ nombre: z.string(), cargo: z.string().nullable() })),
+    predeterminadosGuardados: z.boolean().optional().default(false)
   })
 });
 
@@ -123,6 +124,7 @@ export const beneficiarioSchema = z.object({
   banco: z.string().nullable(),
   cuenta: z.string().nullable(),
   proveedorId: z.number().nullable(),
+  cuentas: z.array(z.object({ id: z.number(), banco: z.string(), cuenta: z.string() })).optional().default([]),
   origen: z.enum(["solicitud", "proveedor"])
 });
 
@@ -157,6 +159,7 @@ export const solicitudPayloadSchema = z.object({
   banco: z.string().nullable().optional(),
   cuenta: z.string().nullable().optional(),
   items: z.array(itemPayloadSchema).min(1, "Agrega al menos un ítem"),
+  guardarFirmantes: z.boolean().optional(),
   firmas: z
     .object({
       ELABORADO: firmaTextoPayload.optional(),
@@ -189,6 +192,8 @@ export const anularPayloadSchema = z.object({
 export const solicitudesQuerySchema = z.object({
   anio: z.number().int().optional(),
   mes: z.number().int().optional(),
+  desde: z.string().optional(),
+  hasta: z.string().optional(),
   estado: estadoSolicitudSchema.optional(),
   factura: z.enum(["PENDIENTE", "FACTURA", "RECIBO", "SIN_DOCUMENTO"]).optional(),
   entrega: estadoEntregaSchema.optional(),

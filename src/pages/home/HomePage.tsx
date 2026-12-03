@@ -9,6 +9,7 @@ import {
   MoveRight,
   PiggyBank,
   Truck,
+  ReceiptText,
   Wallet,
   UserPlus
 } from "lucide-react";
@@ -32,7 +33,7 @@ export function HomePage() {
   const isAdministrador = user?.role === "ADMINISTRADOR";
   const isContador = user?.role === "CONTADOR";
   // Inventario, Personal y Logística ya usan permisos dinámicos (Sistema → Roles y permisos)
-  const { canAny } = usePermisos();
+  const { canAny, can } = usePermisos();
 
   const canSeeInventario = canAny("inventario");
   const canSeePersonal = canAny("personal");
@@ -88,6 +89,15 @@ export function HomePage() {
       description: "Pedidos de pago, firmas, facturas pendientes y planilla mensual.",
       to: "/pagos/solicitudes",
       icon: Wallet
+    });
+  }
+
+  if (can("pagos.facturas", "ver")) {
+    items.push({
+      title: "Facturas SIAT",
+      description: "Facturas electrónicas y anulaciones que llegan al correo, por proveedor.",
+      to: "/pagos/facturas",
+      icon: ReceiptText
     });
   }
 

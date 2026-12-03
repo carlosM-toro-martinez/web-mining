@@ -58,7 +58,10 @@ export function etiquetaDocumento(solicitud: Pick<SolicitudPago, "tipoDocumento"
 // "ENTREGA" de la planilla: el estado y, si hay, la nota ("INGRESO 12 DE OCTUBRE")
 export function textoEntrega(solicitud: Pick<SolicitudPago, "estadoEntrega" | "notaEntrega">): string {
   if (solicitud.notaEntrega) return solicitud.notaEntrega.toUpperCase();
-  return solicitud.estadoEntrega === "PENDIENTE" ? "" : ESTADO_ENTREGA[solicitud.estadoEntrega].toUpperCase();
+  // Las mismas palabras que usa la planilla del cliente
+  if (solicitud.estadoEntrega === "COMPLETADO") return "EJECUTADO";
+  if (solicitud.estadoEntrega === "EN_EJECUCION") return "EN EJECUCION";
+  return "";
 }
 
 // "1 de octubre de 2026" (como se escribe en el formulario)

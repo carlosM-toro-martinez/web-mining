@@ -1,5 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2, UserPlus, X } from "lucide-react";
+import { documentoDeCompra, fechaDeCompra, formatBs as formatBsCompra, formatCantidad, formatFecha, llegadaDeEstado, valorItem } from "@/features/compras/lib/compraResumen";
+import { useProductosQuery } from "@/features/productos/hooks/useProductos";
 import { useComprasQuery } from "@/features/compras/hooks/useCompras";
 import {
   useBeneficiariosQuery,
@@ -11,6 +13,9 @@ import { ETIQUETA_FIRMA, TIPOS_FIRMA, formatBs, firmaDe } from "@/features/solic
 import { montoEnLetras } from "@/features/solicitudesPago/lib/montoEnLetras";
 import type { SolicitudPago, SolicitudPayload, TipoFirma } from "@/features/solicitudesPago/model/solicitudesPago.schema";
 import { ApiError } from "@/shared/api/core/apiError";
+import { CreateProveedorModal } from "@/shared/ui/CreateProveedorModal";
+import { VistaPreviaFormularioModal } from "@/features/solicitudesPago/ui/VistaPreviaFormularioModal";
+import { SearchSelect, type SearchSelectOption } from "@/shared/ui/SearchSelect";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
 const inputClassName =
@@ -18,6 +23,9 @@ const inputClassName =
 const labelClassName = "mb-1 block text-xs font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]";
 
 interface ItemForm {
+  // PRODUCTO: se elige un producto del almacén. MANUAL: servicio u otro, se escribe a mano.
+  modo: "PRODUCTO" | "MANUAL";
+  productoTexto: string;
   referencia: string;
   descripcion: string;
   cantidad: string;
@@ -25,12 +33,21 @@ interface ItemForm {
   descuento: string;
 }
 
-const itemVacio = (): ItemForm => ({ referencia: "", descripcion: "", cantidad: "1", precioUnit: "", descuento: "0" });
+const itemVacio = (): ItemForm => ({ modo: "PRODUCTO", productoTexto: "", referencia: "", descripcion: "", cantidad: "1", precioUnit: "", descuento: "0" });
 
 const aNumero = (texto: string) => {
   const valor = Number(texto.replace(",", "."));
   return Number.isFinite(valor) ? valor : 0;
 };
+
+function useRetardo<T>(valor: T, ms = 300): T {
+  const [retardado, setRetardado] = useState(valor);
+  useEffect(() => {
+    const id = window.setTimeout(() => setRetardado(valor), ms);
+    return () => window.clearTimeout(id);
+  }, [valor, ms]);
+  return retardado;
+}
 
 const hoyIso = () => {
   const ahora = new Date();
@@ -63,6 +80,8 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
   const [cuenta, setCuenta] = useState("");
   const [proveedorId, setProveedorId] = useState<number | null>(null);
   const [compraId, setCompraId] = useState<string>("");
+  const [guardarFirmantes, setGuardarFirmantes] = useState(false);
+  const [borradorVista, setBorradorVista] = useState<SolicitudPago | null>(null);
   const [cotizacion, setCotizacion] = useState("");
   const [informeUso, setInformeUso] = useState("");
   const [observaciones, setObservaciones] = useState("");
@@ -75,12 +94,68 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
   });
 
   const defaults = useDefaultsSolicitudQuery(anio, mes, isOpen && !editando);
-  const beneficiarios = useBeneficiariosQuery(beneficiario.trim());
-  // Pedidos de compra que se pueden vincular (los anulados no)
-  const pedidos = useComprasQuery({ page: 1, limit: 60 }, isOpen);
+  const [pedidoTexto, setPedidoTexto] = useState("");
+  const [proveedorModalAbierto, setProveedorModalAbierto] = useState(false);
+  // Qué completó el pedido elegido: si se quita el pedido, se vuelve a vaciar eso
+  const [rellenoPorPedido, setRellenoPorPedido] = useState({ beneficiario: false, items: false });
+  const beneficiarioBuscado = useRetardo(beneficiario.trim());
+  const beneficiarios = useBeneficiariosQuery(beneficiarioBuscado);
+  // Pedidos de compra que se pueden vincular (los anulados no); la búsqueda la hace el servidor
+  const pedidoBuscado = useRetardo(compraId ? "" : pedidoTexto.trim());
+  const pedidos = useComprasQuery({ page: 1, limit: 40, busqueda: pedidoBuscado || undefined }, isOpen);
   const pedidosVigentes = useMemo(
     () => (pedidos.data?.data ?? []).filter((c) => c.estado !== "ANULADA"),
     [pedidos.data]
+  );
+  // Cuentas que ya se usaron con este proveedor (se guardan solas al registrar la solicitud)
+  const cuentasProveedor = useMemo(
+    () => (proveedorId ? (beneficiarios.data?.data.find((b) => b.proveedorId === proveedorId)?.cuentas ?? []) : []),
+    [beneficiarios.data, proveedorId]
+  );
+  // Proveedor traído desde un pedido: si no hay cuenta escrita, se completa con la última usada
+  useEffect(() => {
+    if (!isOpen || editando || banco || cuenta || cuentasProveedor.length === 0) return;
+    setBanco(cuentasProveedor[0]!.banco);
+    setCuenta(cuentasProveedor[0]!.cuenta);
+  }, [isOpen, editando, banco, cuenta, cuentasProveedor]);
+  // Productos del almacén (el código interno no se muestra, pero se puede buscar por él)
+  const productosQuery = useProductosQuery({ page: 1, limit: 5000, search: "" });
+  const opcionesProducto = useMemo<SearchSelectOption[]>(
+    () =>
+      (productosQuery.data?.data ?? []).map((producto) => ({
+        key: String(producto.id),
+        label: producto.nombre,
+        detail: producto.unidad,
+        searchText: producto.codigo
+      })),
+    [productosQuery.data]
+  );
+  const opcionesBeneficiario = useMemo<SearchSelectOption[]>(
+    () =>
+      (beneficiarios.data?.data ?? []).map((b, indice) => ({
+        key: String(indice),
+        label: b.nombre,
+        detail: [b.nit ? `NIT ${b.nit}` : null, b.banco, b.cuenta].filter(Boolean).join(" · ") || undefined,
+        badge: b.origen === "proveedor" ? "Proveedor" : "Anterior"
+      })),
+    [beneficiarios.data]
+  );
+  const opcionesPedido = useMemo<SearchSelectOption[]>(
+    () =>
+      pedidosVigentes.map((c) => {
+        const total = c.items.reduce((suma, i) => suma + valorItem(i, i.cantidadPedida), 0);
+        const productos = c.items
+          .slice(0, 3)
+          .map((i) => `${i.producto?.nombre ?? "Producto"} × ${formatCantidad(i.cantidadPedida)}`)
+          .join(", ");
+        const documento = documentoDeCompra(c);
+        return {
+          key: c.id,
+          label: `${formatFecha(fechaDeCompra(c))} · ${c.proveedor?.nombre ?? "Sin proveedor"}`,
+          detail: `${productos}${c.items.length > 3 ? ` y ${c.items.length - 3} más` : ""} · ${formatBsCompra(total)} · ${llegadaDeEstado(c.estado).etiqueta} · ${documento.etiqueta}${c.numeroFactura ? ` ${c.numeroFactura}` : ""}`
+        };
+      }),
+    [pedidosVigentes]
   );
 
   // Cada vez que se abre, parte de la solicitud (o de los valores sugeridos si es nueva)
@@ -96,12 +171,16 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
       setCuenta(solicitud.cuenta ?? "");
       setProveedorId(solicitud.proveedorId ?? null);
       setCompraId(solicitud.compraId ?? "");
+      setGuardarFirmantes(false);
+      setPedidoTexto(solicitud.compraId ? `Pedido vinculado${solicitud.compra?.proveedor?.nombre ? ` · ${solicitud.compra.proveedor.nombre}` : ""}` : "");
       setCotizacion(solicitud.cotizacion ?? "");
       setInformeUso(solicitud.informeUso ?? "");
       setObservaciones(solicitud.observaciones ?? "");
       setItems(
         solicitud.items.length
           ? solicitud.items.map((item) => ({
+              modo: "MANUAL" as const,
+              productoTexto: "",
               referencia: item.referencia ?? "",
               descripcion: item.descripcion,
               cantidad: String(item.cantidad),
@@ -127,6 +206,8 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
       setCuenta("");
       setProveedorId(null);
       setCompraId("");
+      setPedidoTexto("");
+      setRellenoPorPedido({ beneficiario: false, items: false });
       setCotizacion("");
       setInformeUso("");
       setObservaciones("");
@@ -140,6 +221,8 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
     const d = defaults.data.data;
     setNumero(String(d.siguienteNumero));
     setSolicitadoPor(d.solicitadoPor);
+    // La primera vez se ofrece dejar estos nombres como predeterminados; después ya quedan guardados
+    setGuardarFirmantes(!d.predeterminadosGuardados);
     const siguiente = {} as Record<TipoFirma, { nombre: string; cargo: string }>;
     for (const tipo of TIPOS_FIRMA) {
       siguiente[tipo] = { nombre: d.firmas[tipo]?.nombre ?? "", cargo: d.firmas[tipo]?.cargo ?? "" };
@@ -150,11 +233,11 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
   useEffect(() => {
     if (!isOpen) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !guardando) onClose();
+      if (event.key === "Escape" && !guardando && !proveedorModalAbierto && !borradorVista) onClose();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, guardando, onClose]);
+  }, [isOpen, guardando, onClose, proveedorModalAbierto, borradorVista]);
 
   const total = useMemo(
     () =>
@@ -164,34 +247,80 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
 
   if (!isOpen) return null;
 
-  function elegirBeneficiario(valor: string) {
-    setBeneficiario(valor);
-    const conocido = beneficiarios.data?.data.find((b) => b.nombre.toLowerCase() === valor.trim().toLowerCase());
-    if (conocido) {
-      // Completa los datos que ya conocemos, sin pisar lo que la persona ya escribió
-      setNit((actual) => actual || conocido.nit || "");
-      setBanco((actual) => actual || conocido.banco || "");
-      setCuenta((actual) => actual || conocido.cuenta || "");
-      setProveedorId(conocido.proveedorId);
-    } else {
-      setProveedorId(null);
+  function escribirBeneficiario(texto: string) {
+    setBeneficiario(texto);
+    // Si cambia el nombre ya no es el proveedor que se había elegido
+    setProveedorId(null);
+  }
+
+  function elegirBeneficiario(opcion: SearchSelectOption) {
+    const elegido = beneficiarios.data?.data[Number(opcion.key)];
+    if (!elegido) return;
+    // Al elegir uno de la lista se traen sus datos conocidos
+    setBeneficiario(elegido.nombre);
+    setNit(elegido.nit ?? "");
+    setBanco(elegido.banco ?? "");
+    setCuenta(elegido.cuenta ?? "");
+    setProveedorId(elegido.proveedorId);
+  }
+
+  function quitarPedido(texto: string) {
+    setPedidoTexto(texto);
+    if (!compraId) return;
+    setCompraId("");
+    // Al vaciar el campo se deshace también lo que el pedido había completado
+    if (texto === "") {
+      if (rellenoPorPedido.beneficiario) {
+        setBeneficiario("");
+        setNit("");
+        setProveedorId(null);
+      }
+      if (rellenoPorPedido.items) setItems([itemVacio()]);
+      setRellenoPorPedido({ beneficiario: false, items: false });
     }
   }
 
-  function elegirPedido(id: string) {
-    setCompraId(id);
-    const pedido = pedidosVigentes.find((c) => c.id === id);
+  function vaciarFormulario() {
+    setCompraId("");
+    setPedidoTexto("");
+    setRellenoPorPedido({ beneficiario: false, items: false });
+    setBeneficiario("");
+    setNit("");
+    setBanco("");
+    setCuenta("");
+    setProveedorId(null);
+    setCotizacion("");
+    setInformeUso("");
+    setObservaciones("");
+    setItems([itemVacio()]);
+  }
+
+  function proveedorCreado(proveedor: { id: number; nombre: string; nit?: string | null }) {
+    setBeneficiario(proveedor.nombre);
+    setNit(proveedor.nit ?? "");
+    setProveedorId(proveedor.id);
+  }
+
+  function elegirPedido(opcion: SearchSelectOption) {
+    const pedido = pedidosVigentes.find((c) => c.id === opcion.key);
     if (!pedido) return;
+    setCompraId(pedido.id);
+    setPedidoTexto(opcion.label);
     // Trae del pedido lo que aún está vacío: proveedor y detalle
-    if (pedido.proveedor?.nombre && !beneficiario.trim()) {
-      setBeneficiario(pedido.proveedor.nombre);
-      setNit(pedido.proveedor.nit ?? "");
+    const llenaBeneficiario = Boolean(pedido.proveedor?.nombre) && !beneficiario.trim();
+    const llenaItems = items.length === 1 && !items[0]!.descripcion.trim() && !items[0]!.precioUnit && pedido.items.length > 0;
+    setRellenoPorPedido({ beneficiario: llenaBeneficiario, items: llenaItems });
+    if (llenaBeneficiario) {
+      setBeneficiario(pedido.proveedor!.nombre ?? "");
+      setNit(pedido.proveedor!.nit ?? "");
       setProveedorId(pedido.proveedorId ?? null);
     }
-    if (items.length === 1 && !items[0]!.descripcion.trim() && !items[0]!.precioUnit && pedido.items.length) {
+    if (llenaItems) {
       setItems(
         pedido.items.map((item) => ({
-          referencia: item.producto?.codigo ?? "",
+          modo: "PRODUCTO" as const,
+          productoTexto: item.producto?.nombre ?? "",
+          referencia: "",
           descripcion: item.producto?.nombre ?? "Producto",
           cantidad: String(item.cantidadPedida),
           precioUnit: String(item.precioUnit),
@@ -201,12 +330,87 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
     }
   }
 
+  function elegirProducto(indice: number, opcion: SearchSelectOption) {
+    // El producto completa la descripción; el ítem (Nº) queda como estaba
+    cambiarItem(indice, { productoTexto: opcion.label, descripcion: opcion.label });
+  }
+
+  function escribirProducto(indice: number, texto: string) {
+    // Solo es el texto de búsqueda: no toca la referencia ni la descripción ya escritas
+    cambiarItem(indice, { productoTexto: texto });
+  }
+
+  function quitarItem(indice: number) {
+    // Si es la única línea, se vacía en vez de borrarla
+    setItems((actuales) => (actuales.length === 1 ? [itemVacio()] : actuales.filter((_, i) => i !== indice)));
+  }
+
+  function cambiarModo(indice: number, modo: ItemForm["modo"]) {
+    cambiarItem(indice, { modo, productoTexto: "" });
+  }
+
   function cambiarItem(indice: number, cambio: Partial<ItemForm>) {
     setItems((actuales) => actuales.map((item, i) => (i === indice ? { ...item, ...cambio } : item)));
   }
 
+  // Arma, con lo que hay en pantalla, la solicitud tal como se imprimiría (sin guardar nada)
+  function abrirVistaPrevia() {
+    const fechaIso = fecha.length >= 10 ? fecha : hoyIso();
+    const lineas = items
+      .filter((item) => item.descripcion.trim() || item.precioUnit)
+      .map((item, indice) => {
+        const cantidad = aNumero(item.cantidad);
+        const precioUnit = aNumero(item.precioUnit);
+        const descuento = aNumero(item.descuento);
+        return {
+          id: `borrador-${indice}`,
+          orden: indice + 1,
+          referencia: item.referencia.trim() || null,
+          descripcion: item.descripcion.trim(),
+          cantidad,
+          precioUnit,
+          descuento,
+          total: Math.max(0, cantidad * precioUnit - descuento)
+        };
+      });
+    const numeroBorrador = Number(numero);
+    setBorradorVista({
+      id: solicitud?.id ?? "borrador",
+      empresa: "MARTE",
+      anio: Number(fechaIso.slice(0, 4)),
+      mes: Number(fechaIso.slice(5, 7)),
+      numero: Number.isInteger(numeroBorrador) && numeroBorrador > 0 ? numeroBorrador : (solicitud?.numero ?? 1),
+      fecha: `${fechaIso}T00:00:00.000Z`,
+      solicitadoPor: solicitadoPor.trim(),
+      cotizacion: cotizacion.trim() || null,
+      informeUso: informeUso.trim() || null,
+      observaciones: observaciones.trim() || null,
+      total: lineas.reduce((suma, linea) => suma + linea.total, 0),
+      proveedorId,
+      compraId: compraId || null,
+      beneficiarioNombre: beneficiario.trim(),
+      beneficiarioNit: nit.trim() || null,
+      banco: banco.trim() || null,
+      cuenta: cuenta.trim() || null,
+      estado: "BORRADOR",
+      estadoEntrega: "PENDIENTE",
+      createdAt: new Date().toISOString(),
+      items: lineas,
+      firmas: TIPOS_FIRMA.map((tipo) => ({
+        id: `borrador-${tipo}`,
+        tipo,
+        nombre: firmas[tipo].nombre.trim(),
+        cargo: firmas[tipo].cargo.trim() || null
+      }))
+    });
+  }
+
   function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!proveedorId) {
+      showError("Elige el beneficiario de la lista de proveedores o créalo con el botón Nuevo.");
+      return;
+    }
     const numeroEntero = Number(numero);
     const payload: SolicitudPayload = {
       fecha,
@@ -230,6 +434,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
           precioUnit: aNumero(item.precioUnit),
           descuento: aNumero(item.descuento)
         })),
+      guardarFirmantes,
       firmas: Object.fromEntries(
         TIPOS_FIRMA.map((tipo) => [tipo, { nombre: firmas[tipo].nombre.trim(), cargo: firmas[tipo].cargo.trim() || null }])
       )
@@ -249,6 +454,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
   const hayFirmasPrevias = Boolean(solicitud?.firmas.some((f) => f.tipo !== "ELABORADO" && f.firmadoAt));
 
   return (
+    <>
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       role="dialog"
@@ -273,6 +479,15 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
             ? "Al guardar cambios se quitan las firmas de Revisó, VºBº y Administración: deben firmar de nuevo."
             : "Llena lo que sepas; después puedes completar o corregir antes de firmar."}
         </p>
+        {!editando ? (
+          <button
+            type="button"
+            onClick={vaciarFormulario}
+            className="mb-4 text-xs font-semibold text-[var(--color-on-surface-variant)] underline-offset-2 hover:text-[var(--color-error)] hover:underline"
+          >
+            Vaciar todo el formulario
+          </button>
+        ) : null}
 
         <form onSubmit={enviar} className="space-y-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
@@ -292,18 +507,16 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
 
           <div>
             <label className={labelClassName}>Pedido de compra relacionado (opcional)</label>
-            <select value={compraId} onChange={(e) => elegirPedido(e.target.value)} className={inputClassName}>
-              <option value="">Sin pedido de compra</option>
-              {pedidosVigentes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {`${(c.fechaOperacion ?? c.createdAt ?? "").slice(0, 10)} · ${c.proveedor?.nombre ?? "Sin proveedor"} · ${c.items
-                    .slice(0, 2)
-                    .map((i) => i.producto?.nombre ?? "")
-                    .join(", ")}`}
-                </option>
-              ))}
-              {compraId && !pedidosVigentes.some((c) => c.id === compraId) ? <option value={compraId}>Pedido vinculado</option> : null}
-            </select>
+            <SearchSelect
+              text={pedidoTexto}
+              onTextChange={quitarPedido}
+              options={opcionesPedido}
+              onSelect={elegirPedido}
+              filterLocally={false}
+              loading={pedidos.isFetching}
+              placeholder="Buscar por proveedor, producto o factura..."
+              emptyText="No hay pedidos que coincidan."
+            />
             <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">
               Al elegirlo se completan el proveedor y el detalle si aún están vacíos.
             </p>
@@ -314,19 +527,30 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
               <label className={labelClassName}>
                 Beneficiario (a quién se paga) <span className="text-[var(--color-error)]">*</span>
               </label>
-              <input
-                list="sp-beneficiarios"
-                value={beneficiario}
-                onChange={(e) => elegirBeneficiario(e.target.value)}
-                className={inputClassName}
-                placeholder="Escribe para buscar o agrega uno nuevo"
-                required
-              />
-              <datalist id="sp-beneficiarios">
-                {(beneficiarios.data?.data ?? []).map((b) => (
-                  <option key={`${b.origen}-${b.nombre}-${b.cuenta ?? ""}`} value={b.nombre} />
-                ))}
-              </datalist>
+              <div className="flex gap-2">
+                <div className="min-w-0 flex-1">
+                <SearchSelect
+                  text={beneficiario}
+                  onTextChange={escribirBeneficiario}
+                  options={opcionesBeneficiario}
+                  onSelect={elegirBeneficiario}
+                  filterLocally={false}
+                  loading={beneficiarios.isFetching}
+                  placeholder="Buscar proveedor (nombre o NIT)"
+                  emptyText="No hay proveedores con ese nombre. Usa el botón Nuevo para registrarlo."
+                  required
+                  ariaLabel="Beneficiario"
+                />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setProveedorModalAbierto(true)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--color-primary)]/55 px-3 text-xs font-semibold text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/10"
+                  title="Registrar un proveedor nuevo"
+                >
+                  <UserPlus size={15} /> Nuevo
+                </button>
+              </div>
             </div>
             <div>
               <label className={labelClassName}>NIT o C.I.</label>
@@ -336,6 +560,27 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
               <label className={labelClassName}>Cotización Nº</label>
               <input value={cotizacion} onChange={(e) => setCotizacion(e.target.value)} className={inputClassName} />
             </div>
+            {cuentasProveedor.length > 0 ? (
+              <div className="sm:col-span-4">
+                <label className={labelClassName}>Cuentas guardadas de este proveedor</label>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const elegida = cuentasProveedor.find((c) => String(c.id) === e.target.value);
+                    if (elegida) {
+                      setBanco(elegida.banco);
+                      setCuenta(elegida.cuenta);
+                    }
+                  }}
+                  className={inputClassName}
+                >
+                  <option value="">Elegir una cuenta guardada...</option>
+                  {cuentasProveedor.map((c) => (
+                    <option key={c.id} value={c.id}>{`${c.banco} · ${c.cuenta}`}</option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
             <div className="sm:col-span-2">
               <label className={labelClassName}>Banco</label>
               <input value={banco} onChange={(e) => setBanco(e.target.value)} className={inputClassName} />
@@ -359,7 +604,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
             </div>
             <div className="space-y-2">
               <div className="hidden grid-cols-12 gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)] sm:grid">
-                <span className="col-span-2">Referencia</span>
+                <span className="col-span-2">Ítem</span>
                 <span className="col-span-4">Descripción</span>
                 <span className="col-span-1">Cant.</span>
                 <span className="col-span-2">Precio Bs</span>
@@ -369,8 +614,43 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
               {items.map((item, indice) => {
                 const totalItem = Math.max(0, aNumero(item.cantidad) * aNumero(item.precioUnit) - aNumero(item.descuento));
                 return (
-                  <div key={indice} className="grid grid-cols-12 items-center gap-2">
-                    <input className={`${inputClassName} col-span-6 sm:col-span-2`} placeholder="Referencia" value={item.referencia} onChange={(e) => cambiarItem(indice, { referencia: e.target.value })} />
+                  <div key={indice} className="space-y-1.5 rounded-lg border border-[var(--color-border-soft)] p-2">
+                    <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 overflow-hidden rounded-lg border border-[var(--color-border-soft)] text-[11px] font-semibold">
+                        {(["PRODUCTO", "MANUAL"] as const).map((modo) => (
+                          <button
+                            key={modo}
+                            type="button"
+                            onClick={() => item.modo !== modo && cambiarModo(indice, modo)}
+                            className={`px-2.5 py-2 transition ${
+                              item.modo === modo
+                                ? "bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                                : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)]"
+                            }`}
+                          >
+                            {modo === "PRODUCTO" ? "Almacén" : "Servicio / otro"}
+                          </button>
+                        ))}
+                      </div>
+                      {item.modo === "PRODUCTO" ? (
+                        <div className="min-w-0 flex-1">
+                          <SearchSelect
+                            text={item.productoTexto}
+                            onTextChange={(texto) => escribirProducto(indice, texto)}
+                            options={opcionesProducto}
+                            onSelect={(opcion) => elegirProducto(indice, opcion)}
+                            loading={productosQuery.isLoading}
+                            placeholder="Buscar un producto del almacén por nombre o código para completar la descripción"
+                            emptyText="No hay productos con ese nombre o código."
+                            ariaLabel="Producto del almacén"
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[var(--color-on-surface-variant)]">Escribe la descripción a mano.</p>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-12 items-center gap-2">
+                    <input className={`${inputClassName} col-span-6 sm:col-span-2`} placeholder="Nº" title="Número de ítem (corto). Si lo dejas vacío se numera solo." maxLength={8} value={item.referencia} onChange={(e) => cambiarItem(indice, { referencia: e.target.value })} />
                     <input className={`${inputClassName} col-span-6 sm:col-span-4`} placeholder="Descripción" value={item.descripcion} onChange={(e) => cambiarItem(indice, { descripcion: e.target.value })} />
                     <input className={`${inputClassName} col-span-3 sm:col-span-1`} inputMode="decimal" placeholder="Cant." value={item.cantidad} onChange={(e) => cambiarItem(indice, { cantidad: e.target.value })} />
                     <input className={`${inputClassName} col-span-4 sm:col-span-2`} inputMode="decimal" placeholder="Precio" value={item.precioUnit} onChange={(e) => cambiarItem(indice, { precioUnit: e.target.value })} />
@@ -379,13 +659,13 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
                       <span className="tabular-nums">{totalItem.toFixed(2)}</span>
                       <button
                         type="button"
-                        disabled={items.length === 1}
-                        onClick={() => setItems((actuales) => actuales.filter((_, i) => i !== indice))}
+                        onClick={() => quitarItem(indice)}
                         aria-label="Quitar ítem"
-                        className="rounded p-1 text-[var(--color-on-surface-variant)] hover:text-[var(--color-error)] disabled:opacity-30"
+                        className="rounded p-1 text-[var(--color-on-surface-variant)] hover:text-[var(--color-error)]"
                       >
                         <Trash2 size={14} />
                       </button>
+                    </div>
                     </div>
                   </div>
                 );
@@ -440,11 +720,18 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
                 </div>
               ))}
             </div>
+            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
+              <input type="checkbox" checked={guardarFirmantes} onChange={(e) => setGuardarFirmantes(e.target.checked)} />
+              Usar estos nombres (y “Solicitado por”) como predeterminados para las próximas solicitudes
+            </label>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} disabled={guardando} className="rounded-lg border border-[var(--color-outline-variant)] px-4 py-2 text-sm font-semibold">
               Cancelar
+            </button>
+            <button type="button" onClick={abrirVistaPrevia} disabled={guardando} className="rounded-lg border border-[var(--color-primary)]/55 px-4 py-2 text-sm font-semibold text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/10">
+              Vista previa (PDF)
             </button>
             <button type="submit" disabled={guardando} className="rounded-lg bg-[var(--color-primary)] px-5 py-2 text-sm font-semibold text-[var(--color-on-primary)] disabled:opacity-60">
               {guardando ? "Guardando..." : editando ? "Guardar cambios" : "Registrar solicitud"}
@@ -453,5 +740,8 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
         </form>
       </div>
     </div>
+    <VistaPreviaFormularioModal solicitud={borradorVista} esBorrador onClose={() => setBorradorVista(null)} />
+    <CreateProveedorModal isOpen={proveedorModalAbierto} onClose={() => setProveedorModalAbierto(false)} onCreated={proveedorCreado} />
+    </>
   );
 }

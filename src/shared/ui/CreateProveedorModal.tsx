@@ -7,12 +7,14 @@ import { ApiError } from "@/shared/api/core/apiError";
 interface CreateProveedorModalProps {
   isOpen: boolean;
   onClose: () => void;
+  // Se llama con el proveedor recién creado (para usarlo de inmediato en otra pantalla)
+  onCreated?: (proveedor: { id: number; nombre: string; nit?: string | null }) => void;
 }
 
 const inputClassName =
   "w-full rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-highest)] px-3 py-2.5 text-sm text-[var(--color-on-surface)] outline-none transition focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]";
 
-export function CreateProveedorModal({ isOpen, onClose }: CreateProveedorModalProps) {
+export function CreateProveedorModal({ isOpen, onClose, onCreated }: CreateProveedorModalProps) {
   const { showSuccess, showError } = useToast();
   const createProveedorMutation = useCreateProveedorMutation();
 
@@ -44,8 +46,9 @@ export function CreateProveedorModal({ isOpen, onClose }: CreateProveedorModalPr
         nit: nit.trim() || undefined
       },
       {
-        onSuccess: () => {
+        onSuccess: (respuesta) => {
           showSuccess("Proveedor creado correctamente.");
+          onCreated?.(respuesta.data);
           setNombre("");
           setLugar("");
           setContacto("");

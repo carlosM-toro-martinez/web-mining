@@ -31,7 +31,7 @@ export const getSolicitudes = (params: SolicitudesQuery) =>
 
 export const getSolicitud = (id: string) => getRequest({ url: endpoints.byId(id), schema: solicitudResponseSchema });
 
-export const getResumenSolicitudes = (params: Pick<SolicitudesQuery, "anio" | "mes">) =>
+export const getResumenSolicitudes = (params: Pick<SolicitudesQuery, "anio" | "mes" | "desde" | "hasta">) =>
   getRequest({ url: endpoints.resumen, config: { params: limpiar(params) }, schema: resumenResponseSchema });
 
 export const getDefaultsSolicitud = (anio: number, mes: number) =>

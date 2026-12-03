@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Download, Pencil, Undo2, X } from "lucide-react";
+import { Check, Download, Eye, Pencil, Undo2, X } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import {
   useAnularSolicitudMutation,
@@ -28,6 +28,7 @@ import type {
   TipoDocumentoSolicitud,
   TipoFirma
 } from "@/features/solicitudesPago/model/solicitudesPago.schema";
+import { VistaPreviaFormularioModal } from "@/features/solicitudesPago/ui/VistaPreviaFormularioModal";
 import { InsigniaPago } from "@/features/solicitudesPago/ui/Insignias";
 import { ApiError } from "@/shared/api/core/apiError";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
@@ -90,6 +91,7 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
   const [notaEntrega, setNotaEntrega] = useState("");
   const [motivo, setMotivo] = useState("");
   const [anulando, setAnulando] = useState(false);
+  const [vistaPrevia, setVistaPrevia] = useState(false);
 
   // Al abrir otra solicitud (o cuando cambia en el servidor) los campos parten de lo guardado
   const versionDatos = solicitud ? `${solicitud.id}|${solicitud.tipoDocumento}|${solicitud.numeroFactura}|${solicitud.estadoEntrega}|${solicitud.notaEntrega}|${solicitud.fechaPago}|${solicitud.referenciaPago}` : "";
@@ -112,11 +114,11 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
   useEffect(() => {
     if (!id) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !ocupado) onClose();
+      if (event.key === "Escape" && !ocupado && !vistaPrevia) onClose();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [id, ocupado, onClose]);
+  }, [id, ocupado, onClose, vistaPrevia]);
 
   if (!id) return null;
 
@@ -163,6 +165,9 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
                 <p className="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-500">Anulada: {solicitud.motivoAnulacion}</p>
               ) : null}
               <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" className={botonSecundario} onClick={() => setVistaPrevia(true)}>
+                  <Eye size={14} /> Vista previa
+                </button>
                 <button type="button" className={botonSecundario} onClick={() => exportarSolicitudesPdf([solicitud])}>
                   <Download size={14} /> Formulario PDF
                 </button>
@@ -406,6 +411,7 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
           </div>
         )}
       </div>
+      <VistaPreviaFormularioModal solicitud={vistaPrevia ? solicitud : null} onClose={() => setVistaPrevia(false)} />
     </div>
   );
 }

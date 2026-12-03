@@ -4,13 +4,18 @@ import { Download, Plus, Search, Wallet } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import { useResumenSolicitudesQuery, useSolicitudesQuery } from "@/features/solicitudesPago/hooks/useSolicitudesPago";
 import { exportarSolicitudesExcel, exportarSolicitudesPdf } from "@/features/solicitudesPago/lib/exportFormulario";
-import { exportarPlanillaExcel, exportarPlanillaPdf } from "@/features/solicitudesPago/lib/exportPlanilla";
-import { MESES, fechaCorta, firmaDe, formatBs, TIPOS_FIRMA } from "@/features/solicitudesPago/lib/etiquetas";
+import { VistaPreviaPdfModal, fuenteFormularios, type FuenteVistaPrevia } from "@/features/solicitudesPago/ui/VistaPreviaFormularioModal";
+import { crearPdfPlanilla, exportarPlanillaExcel, exportarPlanillaPdf } from "@/features/solicitudesPago/lib/exportPlanilla";
+import { fechaCorta, firmaDe, formatBs, TIPOS_FIRMA } from "@/features/solicitudesPago/lib/etiquetas";
 import type { EstadoSolicitud, SolicitudPago } from "@/features/solicitudesPago/model/solicitudesPago.schema";
 import { InsigniaDocumento, InsigniaEntrega, InsigniaPago } from "@/features/solicitudesPago/ui/Insignias";
 import { SolicitudDetalleModal } from "@/features/solicitudesPago/ui/SolicitudDetalleModal";
 import { SolicitudFormModal } from "@/features/solicitudesPago/ui/SolicitudFormModal";
+import { ApiError, mensajeDeError } from "@/shared/api/core/apiError";
 import { SubrouteBackButton } from "@/shared/ui/SubrouteBackButton";
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const rangoMes = (anio: number, mes: number) => ({ desde: iso(new Date(anio, mes - 1, 1)), hasta: iso(new Date(anio, mes, 0)) });
 
 const inputClassName =
   "rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-highest)] px-3 py-2 text-sm text-[var(--color-on-surface)] outline-none focus:border-[var(--color-primary)]";
@@ -24,8 +29,18 @@ export function SolicitudesPagoPage() {
   const ahora = new Date();
   // Desde un pedido de compra se llega con ?anio=&mes=&abrir=<id>
   const [params, setParams] = useSearchParams();
-  const [anio, setAnio] = useState(Number(params.get("anio")) || ahora.getFullYear());
-  const [mes, setMes] = useState(Number(params.get("mes")) || ahora.getMonth() + 1);
+  // Por defecto se ve todo el año en curso; con ?anio=&mes= (desde un pedido) se ve ese mes
+  const inicial = params.get("anio") && params.get("mes")
+    ? rangoMes(Number(params.get("anio")), Number(params.get("mes")))
+    : { desde: `${ahora.getFullYear()}-01-01`, hasta: `${ahora.getFullYear()}-12-31` };
+  const [desde, setDesde] = useState(inicial.desde);
+  const [hasta, setHasta] = useState(inicial.hasta);
+  const rangoValido = Boolean(desde) && Boolean(hasta) && desde <= hasta;
+  // Mes que se usa para numerar una solicitud nueva: el actual si cae en el rango, si no el último del rango
+  const hoyIso = iso(ahora);
+  const refMes = (rangoValido && hoyIso >= desde && hoyIso <= hasta ? hoyIso : hasta || hoyIso).slice(0, 7);
+  const anio = Number(refMes.slice(0, 4));
+  const mes = Number(refMes.slice(5, 7));
   const [atajo, setAtajo] = useState<Atajo>("TODAS");
   const [busqueda, setBusqueda] = useState("");
   const [detalleId, setDetalleId] = useState<string | null>(params.get("abrir"));
@@ -36,11 +51,12 @@ export function SolicitudesPagoPage() {
     setParams(limpio, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const [vista, setVista] = useState<FuenteVistaPrevia | null>(null);
   const [formulario, setFormulario] = useState<{ abierto: boolean; solicitud: SolicitudPago | null }>({ abierto: false, solicitud: null });
 
   // El listado del mes se trae completo; los atajos y la búsqueda filtran en pantalla
-  const lista = useSolicitudesQuery({ anio, mes, sinPaginar: true });
-  const resumen = useResumenSolicitudesQuery({ anio, mes });
+  const lista = useSolicitudesQuery({ desde, hasta, sinPaginar: true }, rangoValido);
+  const resumen = useResumenSolicitudesQuery({ desde, hasta });
   const todas = lista.data?.data ?? [];
 
   const visibles = useMemo(() => {
@@ -69,7 +85,14 @@ export function SolicitudesPagoPage() {
     { clave: "POR_ENTREGAR", titulo: "Pagadas por entregar", valor: r?.pagadasPorEntregar ?? 0, alerta: (r?.pagadasPorEntregar ?? 0) > 0 }
   ];
 
-  const anios = Array.from({ length: 5 }, (_, i) => ahora.getFullYear() - 3 + i);
+  const atajosRango = [
+    { texto: "Este mes", ...rangoMes(ahora.getFullYear(), ahora.getMonth() + 1) },
+    { texto: "Mes anterior", ...rangoMes(ahora.getFullYear(), ahora.getMonth()) },
+    { texto: "Últimos 3 meses", desde: iso(new Date(ahora.getFullYear(), ahora.getMonth() - 2, 1)), hasta: iso(new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0)) },
+    { texto: "Este año", desde: `${ahora.getFullYear()}-01-01`, hasta: `${ahora.getFullYear()}-12-31` }
+  ];
+  // Planilla en orden cronológico (la lista se muestra con lo más reciente arriba)
+  const paraPlanilla = () => [...todas].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero);
 
   return (
     <section className="space-y-6 text-[var(--color-on-surface)]">
@@ -102,26 +125,51 @@ export function SolicitudesPagoPage() {
       </header>
 
       <div className="flex flex-wrap items-center gap-3">
-        <select value={mes} onChange={(e) => setMes(Number(e.target.value))} className={inputClassName} aria-label="Mes">
-          {MESES.map((nombre, i) => (
-            <option key={nombre} value={i + 1}>{nombre.charAt(0).toUpperCase() + nombre.slice(1)}</option>
-          ))}
-        </select>
-        <select value={anio} onChange={(e) => setAnio(Number(e.target.value))} className={inputClassName} aria-label="Año">
-          {anios.map((a) => (
-            <option key={a} value={a}>{a}</option>
-          ))}
-        </select>
+        <label className="flex items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
+          Desde
+          <input type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} className={inputClassName} aria-label="Desde" />
+        </label>
+        <label className="flex items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
+          Hasta
+          <input type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} className={inputClassName} aria-label="Hasta" />
+        </label>
         <div className="relative min-w-[200px] flex-1">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-on-surface-variant)]" />
           <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar beneficiario, Nº, factura o detalle" className={`${inputClassName} w-full pl-9`} />
         </div>
-        <button type="button" disabled={!todas.length} className={botonSecundario} onClick={() => exportarPlanillaPdf(todas, anio, mes)}>
+        <button type="button" disabled={!todas.length} className={botonSecundario} onClick={() => {
+          const filas = paraPlanilla();
+          setVista({
+            titulo: "Vista previa de la planilla",
+            subtitulo: `${filas.length} solicitudes del ${desde} al ${hasta}.`,
+            generar: () => crearPdfPlanilla(filas, { desde, hasta }),
+            descargarPdf: () => exportarPlanillaPdf(filas, { desde, hasta }),
+            descargarExcel: () => exportarPlanillaExcel(filas, { desde, hasta })
+          });
+        }}>
           <Download size={14} /> Planilla PDF
         </button>
-        <button type="button" disabled={!todas.length} className={botonSecundario} onClick={() => exportarPlanillaExcel(todas, anio, mes)}>
+        <button type="button" disabled={!todas.length} className={botonSecundario} onClick={() => exportarPlanillaExcel(paraPlanilla(), { desde, hasta })}>
           <Download size={14} /> Planilla Excel
         </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {atajosRango.map((a) => (
+          <button
+            key={a.texto}
+            type="button"
+            onClick={() => { setDesde(a.desde); setHasta(a.hasta); }}
+            className={`rounded-full border px-3 py-1 font-semibold transition ${
+              desde === a.desde && hasta === a.hasta
+                ? "border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-on-surface)]"
+                : "border-[var(--color-outline-variant)] text-[var(--color-on-surface-variant)] hover:border-[var(--color-primary)]"
+            }`}
+          >
+            {a.texto}
+          </button>
+        ))}
+        {!rangoValido ? <span className="text-red-500">Elige un rango válido: la fecha “Desde” no puede ser posterior a “Hasta”.</span> : null}
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -137,7 +185,7 @@ export function SolicitudesPagoPage() {
             }`}
           >
             <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]">{tarjeta.titulo}</p>
-            <p className={`mt-1 text-2xl font-extrabold tabular-nums ${tarjeta.alerta ? "text-red-500" : ""}`}>{tarjeta.valor}</p>
+            <p className={`mt-1 text-2xl font-extrabold tabular-nums ${tarjeta.alerta ? "text-red-500" : ""}`}>{resumen.isError ? "—" : tarjeta.valor}</p>
             {tarjeta.detalle ? <p className="text-xs text-[var(--color-on-surface-variant)]">{tarjeta.detalle}</p> : null}
           </button>
         ))}
@@ -147,10 +195,19 @@ export function SolicitudesPagoPage() {
         {lista.isLoading ? (
           <p className="py-8 text-center text-sm text-[var(--color-on-surface-variant)]">Cargando...</p>
         ) : lista.isError ? (
-          <p className="py-8 text-center text-sm text-red-500">No se pudieron cargar las solicitudes.</p>
+          <div className="space-y-3 py-8 text-center">
+            <p className="text-sm font-semibold text-red-500">No se pudieron cargar las solicitudes.</p>
+            <p className="text-xs text-[var(--color-on-surface-variant)]">
+              {mensajeDeError(lista.error, "No hay conexión con el servidor.")}
+              {lista.error instanceof ApiError && lista.error.statusCode ? ` (código ${lista.error.statusCode})` : ""}
+            </p>
+            <button type="button" className={botonSecundario} onClick={() => { void lista.refetch(); void resumen.refetch(); }}>
+              Reintentar
+            </button>
+          </div>
         ) : visibles.length === 0 ? (
           <p className="py-8 text-center text-sm text-[var(--color-on-surface-variant)]">
-            {todas.length === 0 ? "No hay solicitudes en este mes." : "Ninguna solicitud coincide con el filtro."}
+            {todas.length === 0 ? "No hay solicitudes en este rango de fechas." : "Ninguna solicitud coincide con el filtro."}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -191,7 +248,7 @@ export function SolicitudesPagoPage() {
                       <td className="py-2.5 pr-3"><InsigniaDocumento solicitud={s} /></td>
                       <td className="py-2.5 pr-3"><InsigniaEntrega solicitud={s} /></td>
                       <td className="py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                        <button type="button" className={botonSecundario} onClick={() => exportarSolicitudesPdf([s])} title="Formulario PDF">
+                        <button type="button" className={botonSecundario} onClick={() => setVista(fuenteFormularios([s], `Solicitud Nº ${s.numero} · ${s.beneficiarioNombre}`))} title="Ver e imprimir el formulario">
                           <Download size={13} /> PDF
                         </button>
                       </td>
@@ -207,7 +264,7 @@ export function SolicitudesPagoPage() {
             <span>
               {visibles.length} de {todas.length} solicitudes · las anuladas no suman al total
             </span>
-            <button type="button" className={botonSecundario} onClick={() => exportarSolicitudesPdf(visibles.filter((s) => s.estado !== "ANULADA"))} disabled={!visibles.some((s) => s.estado !== "ANULADA")}>
+            <button type="button" className={botonSecundario} onClick={() => { const vigentes = visibles.filter((s) => s.estado !== "ANULADA"); setVista(fuenteFormularios(vigentes, `${vigentes.length} formularios, uno por página.`)); }} disabled={!visibles.some((s) => s.estado !== "ANULADA")}>
               <Download size={13} /> Formularios mostrados (PDF)
             </button>
             <button type="button" className={botonSecundario} onClick={() => exportarSolicitudesExcel(visibles.filter((s) => s.estado !== "ANULADA"))} disabled={!visibles.some((s) => s.estado !== "ANULADA")}>
@@ -217,6 +274,7 @@ export function SolicitudesPagoPage() {
         ) : null}
       </article>
 
+      <VistaPreviaPdfModal fuente={vista} onClose={() => setVista(null)} />
       <SolicitudDetalleModal
         id={detalleId}
         onClose={() => setDetalleId(null)}

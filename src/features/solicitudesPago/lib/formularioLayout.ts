@@ -166,7 +166,9 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
   solicitud.items.forEach((item, indice) => {
     const f = fila(altoTexto(item.descripcion, anchoDescripcion, 9, 25));
     const base = { fuente: FUENTE, tamano: 10, h: "center" as const, v: "center" as const, bordes: BORDE_TODO, formato: "0.00" };
-    celda(f, 1, f, 1, { ...base, tamano: 11, negrita: true, formato: "@" }, item.referencia || String(indice + 1));
+    // La columna ITEM es angosta: un número corto ("1", "1--11"). Si el texto es más largo se achica y se ajusta, nunca se sale.
+    const textoItem = (item.referencia || String(indice + 1)).trim();
+    celda(f, 1, f, 1, { ...base, tamano: textoItem.length > 5 ? 8 : 11, negrita: true, formato: "@", ajustar: true }, textoItem);
     celda(f, 2, f, colDescHasta, { ...base, tamano: 9, ajustar: true, formato: undefined }, item.descripcion);
     celda(f, colCant, f, colCant, { ...base, formato: "General" }, item.cantidad);
     celda(f, colPrecio, f, colPrecio, base, item.precioUnit);

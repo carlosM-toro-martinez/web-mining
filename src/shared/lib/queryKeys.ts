@@ -75,6 +75,12 @@ export const queryKeys = {
       [...queryKeys.compras.all, "list", params] as const,
     detail: (id: string) => [...queryKeys.compras.all, "detail", id] as const
   },
+  facturasElectronicas: {
+    all: ["facturas-electronicas"] as const,
+    list: (params: unknown) => [...queryKeys.facturasElectronicas.all, "list", params] as const,
+    emisores: (params: unknown) => [...queryKeys.facturasElectronicas.all, "emisores", params] as const,
+    estado: () => [...queryKeys.facturasElectronicas.all, "estado"] as const
+  },
   solicitudesPago: {
     all: ["solicitudes-pago"] as const,
     list: (params: unknown) => [...queryKeys.solicitudesPago.all, "list", params] as const,

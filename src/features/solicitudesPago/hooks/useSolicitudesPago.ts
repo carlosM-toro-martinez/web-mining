@@ -41,7 +41,7 @@ export function useSolicitudQuery(id: string | null) {
   });
 }
 
-export function useResumenSolicitudesQuery(params: Pick<SolicitudesQuery, "anio" | "mes">) {
+export function useResumenSolicitudesQuery(params: Pick<SolicitudesQuery, "anio" | "mes" | "desde" | "hasta">) {
   return useQuery({
     queryKey: queryKeys.solicitudesPago.resumen(params),
     queryFn: () => getResumenSolicitudes(params),

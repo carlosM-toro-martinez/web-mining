@@ -73,8 +73,31 @@ export function filasPlanilla(solicitudes: SolicitudPago[]): FilaPlanilla[] {
 
 const totalPlanilla = (filas: FilaPlanilla[]) => filas.reduce((suma, fila) => suma + fila.total, 0);
 
-function nombreArchivo(anio: number, mes: number, extension: string) {
-  return `Planilla-solicitudes-de-pago-${anio}-${String(mes).padStart(2, "0")}.${extension}`;
+// Periodo que cubre la planilla: un mes completo o un rango de fechas (AAAA-MM-DD)
+export interface PeriodoPlanilla {
+  desde: string;
+  hasta: string;
+}
+
+function dmy(iso: string) {
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+}
+
+function mesCompleto({ desde, hasta }: PeriodoPlanilla) {
+  if (desde.slice(0, 7) !== hasta.slice(0, 7) || desde.slice(8) !== "01") return null;
+  const ultimo = new Date(Date.UTC(Number(hasta.slice(0, 4)), Number(hasta.slice(5, 7)), 0)).getUTCDate();
+  return Number(hasta.slice(8)) === ultimo ? { anio: Number(desde.slice(0, 4)), mes: Number(desde.slice(5, 7)) } : null;
+}
+
+function textoPeriodo(periodo: PeriodoPlanilla) {
+  const m = mesCompleto(periodo);
+  return m ? `MES: ${nombreMes(m.mes).toUpperCase()}        Año: ${m.anio}` : `DEL ${dmy(periodo.desde)} AL ${dmy(periodo.hasta)}`;
+}
+
+function nombreArchivo(periodo: PeriodoPlanilla, extension: string) {
+  const m = mesCompleto(periodo);
+  const sufijo = m ? `${m.anio}-${String(m.mes).padStart(2, "0")}` : `${periodo.desde}_a_${periodo.hasta}`;
+  return `Planilla-solicitudes-de-pago-${sufijo}.${extension}`;
 }
 
 // ── Excel ────────────────────────────────────────────────────────────────────
@@ -86,7 +109,7 @@ function celda(valor: string | number, estilo: Record<string, unknown>) {
   return { t: typeof valor === "number" ? "n" : "s", v: valor, s: estilo } as XLSX.CellObject;
 }
 
-export function crearLibroPlanilla(solicitudes: SolicitudPago[], anio: number, mes: number): XLSX.WorkBook {
+export function crearLibroPlanilla(solicitudes: SolicitudPago[], periodo: PeriodoPlanilla): XLSX.WorkBook {
   const filas = filasPlanilla(solicitudes);
   const hoja: XLSX.WorkSheet = {};
   const ultimaCol = ENCABEZADOS.length - 1;
@@ -99,7 +122,7 @@ export function crearLibroPlanilla(solicitudes: SolicitudPago[], anio: number, m
       { font: { name: "Arial Black", sz: 9 }, fill: { patternType: "solid", fgColor: { rgb: `FF${COLORES.titulo}` } }, alignment: { horizontal: "center", vertical: "center" } }
     );
     hoja[XLSX.utils.encode_cell({ r: 1, c })] = celda(
-      c === 0 ? `Empresa Minera MARTE S.R.L.        MES: ${nombreMes(mes).toUpperCase()}        Año: ${anio}` : "",
+      c === 0 ? `Empresa Minera MARTE S.R.L.        ${textoPeriodo(periodo)}` : "",
       {
         font: { name: "Aptos Narrow", sz: 9, bold: true },
         fill: { patternType: "solid", fgColor: { rgb: `FF${COLORES.mes}` } },
@@ -158,12 +181,12 @@ export function crearLibroPlanilla(solicitudes: SolicitudPago[], anio: number, m
   hoja["!margins"] = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
 
   const libro = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(libro, hoja, `Planilla ${nombreMes(mes)}`.slice(0, 31));
+  XLSX.utils.book_append_sheet(libro, hoja, "Planilla");
   return libro;
 }
 
-export function exportarPlanillaExcel(solicitudes: SolicitudPago[], anio: number, mes: number) {
-  XLSX.writeFile(crearLibroPlanilla(solicitudes, anio, mes), nombreArchivo(anio, mes, "xlsx"));
+export function exportarPlanillaExcel(solicitudes: SolicitudPago[], periodo: PeriodoPlanilla) {
+  XLSX.writeFile(crearLibroPlanilla(solicitudes, periodo), nombreArchivo(periodo, "xlsx"));
 }
 
 // ── PDF ──────────────────────────────────────────────────────────────────────
@@ -172,7 +195,7 @@ function rgb(hex: string): [number, number, number] {
   return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
 }
 
-export function crearPdfPlanilla(solicitudes: SolicitudPago[], anio: number, mes: number): jsPDF {
+export function crearPdfPlanilla(solicitudes: SolicitudPago[], periodo: PeriodoPlanilla): jsPDF {
   const filas = filasPlanilla(solicitudes);
   const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "landscape" });
   const margen = 24;
@@ -193,7 +216,7 @@ export function crearPdfPlanilla(solicitudes: SolicitudPago[], anio: number, mes
     doc.setFontSize(8);
     doc.text("PLANILLA DE CONTROL PARA SOLICITUD DE PAGO", margen + ancho / 2, margen + 10.5, { align: "center" });
     doc.setFontSize(7.5);
-    doc.text(`MES:   ${nombreMes(mes).toUpperCase()}          Año: ${anio}`, margen + ancho / 2 + 20, margen + 32, { align: "center" });
+    doc.text(textoPeriodo(periodo).replace(/ {2,}/g, "          "), margen + ancho / 2 + 20, margen + 32, { align: "center" });
   };
 
   autoTable(doc, {
@@ -206,6 +229,8 @@ export function crearPdfPlanilla(solicitudes: SolicitudPago[], anio: number, mes
     ]),
     foot: [["", "", "", "", "", "", "TOTAL BS", "", "", totalPlanilla(filas).toFixed(2), "", ""]],
     theme: "grid",
+    // El total del mes va solo al final de la planilla, no repetido en cada hoja
+    showFoot: "lastPage",
     styles: { font: "helvetica", fontSize: 6.6, cellPadding: 2.2, halign: "center", valign: "middle", lineColor: [0, 0, 0], lineWidth: 0.4, textColor: [0, 0, 0] },
     headStyles: { fillColor: rgb(COLORES.encabezado), textColor: [0, 0, 0], fontStyle: "bold", fontSize: 6.8 },
     footStyles: { fillColor: rgb(COLORES.total), textColor: [0, 0, 0], fontStyle: "bold", halign: "center" },
@@ -232,6 +257,6 @@ export function crearPdfPlanilla(solicitudes: SolicitudPago[], anio: number, mes
   return doc;
 }
 
-export function exportarPlanillaPdf(solicitudes: SolicitudPago[], anio: number, mes: number) {
-  crearPdfPlanilla(solicitudes, anio, mes).save(nombreArchivo(anio, mes, "pdf"));
+export function exportarPlanillaPdf(solicitudes: SolicitudPago[], periodo: PeriodoPlanilla) {
+  crearPdfPlanilla(solicitudes, periodo).save(nombreArchivo(periodo, "pdf"));
 }
