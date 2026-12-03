@@ -54,5 +54,5 @@ function useAccionConciliacion<TVariables>(fn: (v: TVariables) => Promise<unknow
 
 export const useVincularProveedorMutation = () => useAccionConciliacion(vincularProveedor);
 export const useCrearProveedorMutation = () => useAccionConciliacion(crearProveedorDesdeFactura);
-export const useCrearSinParecidoMutation = () => useAccionConciliacion(() => crearProveedoresSinParecido());
-export const useAplicarObviosMutation = () => useAccionConciliacion(() => aplicarObvios());
+export const useCrearSinParecidoMutation = () => useAccionConciliacion<void>(() => crearProveedoresSinParecido());
+export const useAplicarObviosMutation = () => useAccionConciliacion<void>(() => aplicarObvios());
