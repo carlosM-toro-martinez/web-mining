@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/shared/lib/queryKeys";
 import { Download, Mail, Printer, ReceiptText, RefreshCw, Search, X } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import { descargarPdfFactura } from "@/features/facturasElectronicas/api/facturasElectronicasApi";
@@ -174,6 +176,7 @@ export function FacturasElectronicasPage() {
     { desde, hasta, sinPaginar: true, ...(nit ? { nit } : {}), ...(estado !== "TODAS" ? { estado } : {}), ...(busqueda.trim() ? { busqueda: busqueda.trim() } : {}) },
     rangoValido && vista === "FACTURAS"
   );
+  const queryClient = useQueryClient();
   const sync = useEstadoSyncQuery();
   const sincronizar = useSincronizarCorreoMutation();
 
@@ -199,14 +202,29 @@ export function FacturasElectronicasPage() {
 
   async function leerCorreo() {
     try {
-      const r = (await sincronizar.mutateAsync()).data;
-      showSuccess(`Correo leído: ${r.facturasNuevas} facturas nuevas, ${r.anulaciones} anulaciones${r.fallidos.length ? `, ${r.fallidos.length} con error` : ""}.`);
+      await sincronizar.mutateAsync();
     } catch (error) {
       showError(mensajeDeError(error, "No se pudo leer el correo."));
     }
   }
 
   const s = sync.data?.data;
+  const progreso = s?.progreso ?? null;
+  const leyendo = progreso?.enCurso ?? false;
+
+  // Al terminar la lectura (aunque la haya lanzado otra persona) se refresca todo y se avisa el resultado
+  const eraLeyendo = useRef(false);
+  useEffect(() => {
+    if (leyendo) {
+      eraLeyendo.current = true;
+      return;
+    }
+    if (!eraLeyendo.current || !progreso) return;
+    eraLeyendo.current = false;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.facturasElectronicas.all });
+    if (progreso.error) showError(`No se pudo leer el correo: ${progreso.error}`);
+    else showSuccess(`Correo leído: ${progreso.facturasNuevas} facturas nuevas, ${progreso.anulaciones} anulaciones${progreso.fallidos ? `, ${progreso.fallidos} con error` : ""}.`);
+  }, [leyendo, progreso, queryClient]);
   const errorLista = vista === "FACTURAS" ? lista.error : vista === "PROVEEDOR" ? emisores.error : null;
 
   return (
@@ -228,14 +246,18 @@ export function FacturasElectronicasPage() {
             </div>
           </div>
           {can("pagos.facturas", "sincronizar") ? (
-            <button type="button" onClick={() => void leerCorreo()} disabled={sincronizar.isPending || s?.configurado === false} className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50">
-              <RefreshCw size={15} className={sincronizar.isPending ? "animate-spin" : ""} /> {sincronizar.isPending ? "Leyendo correo..." : "Leer correo ahora"}
+            <button type="button" onClick={() => void leerCorreo()} disabled={sincronizar.isPending || leyendo || s?.configurado === false} className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50">
+              <RefreshCw size={15} className={sincronizar.isPending || leyendo ? "animate-spin" : ""} /> {sincronizar.isPending || leyendo ? "Leyendo correo..." : "Leer correo ahora"}
             </button>
           ) : null}
         </div>
         <p className="mt-4 flex flex-wrap items-center gap-x-2 text-xs text-[var(--color-on-surface-variant)]">
           <Mail size={13} />
-          {s?.configurado === false
+          {leyendo && progreso
+            ? progreso.total > 0
+              ? `Leyendo el correo: ${progreso.revisados} de ${progreso.total} mensajes · ${progreso.facturasNuevas} facturas nuevas. Puedes seguir usando el sistema.`
+              : "Conectando con el correo y buscando mensajes nuevos del SIAT..."
+            : s?.configurado === false
             ? "El correo todavía no está conectado: falta configurarlo en el servidor."
             : s?.ultimaSyncAt
               ? `Última lectura del correo: ${fechaHora(s.ultimaSyncAt)} · ${s.total} facturas guardadas.`

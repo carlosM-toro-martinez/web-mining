@@ -1,16 +1,14 @@
 import { Navigate, Outlet } from "react-router-dom";
-import { useAuth } from "@/features/auth/context/AuthContext";
+import { usePermisos } from "@/features/auth/hooks/usePermisos";
 
+// Entrada a Caja Chica: basta con algún permiso "caja.*" (Sistema → Roles y permisos).
+// Cada pantalla se protege además con su propio PermisoRoute.
 export function CajaChicaRoute() {
-  const { user } = useAuth();
+  const { canAny, isLoading } = usePermisos();
 
-  const canAccess =
-    user?.role === "ADMIN" ||
-    user?.role === "ADMINISTRADOR" ||
-    user?.role === "CONTADOR" ||
-    user?.role === "SUPERINTENDENTE";
+  if (isLoading) return null;
 
-  if (!canAccess) {
+  if (!canAny("caja")) {
     return <Navigate to="/perfil" replace />;
   }
 

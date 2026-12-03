@@ -188,16 +188,28 @@ export function AppRouter() {
 
           <Route element={<CajaChicaRoute />}>
             <Route path="/caja-chica" element={<CajaChicaPage />} />
-            <Route path="/caja-chica/parametros" element={<ParametrosCajaChicaPage />} />
-            <Route path="/caja-chica/gastos" element={<GastosCajaPage />} />
-            <Route path="/caja-chica/saldos" element={<SaldosCajaPage />} />
-            <Route path="/caja-chica/presupuesto" element={<PresupuestoCajaPage />} />
-            <Route path="/caja-chica/rendiciones" element={<RendicionesCajaPage />} />
-            <Route
-              path="/caja-chica/reportes"
-              element={<Navigate to="/caja-chica/reportes/resumen-caja-banco" replace />}
-            />
-            <Route path="/caja-chica/reportes/:tipo" element={<ReportesCajaChicaPage />} />
+            <Route element={<PermisoRoute recurso="caja.parametros" />}>
+              <Route path="/caja-chica/parametros" element={<ParametrosCajaChicaPage />} />
+            </Route>
+            <Route element={<PermisoRoute recurso="caja.gastos" />}>
+              <Route path="/caja-chica/gastos" element={<GastosCajaPage />} />
+            </Route>
+            <Route element={<PermisoRoute recurso="caja.saldos" />}>
+              <Route path="/caja-chica/saldos" element={<SaldosCajaPage />} />
+            </Route>
+            <Route element={<PermisoRoute recurso="caja.presupuestos" />}>
+              <Route path="/caja-chica/presupuesto" element={<PresupuestoCajaPage />} />
+            </Route>
+            <Route element={<PermisoRoute recurso="caja.rendiciones" />}>
+              <Route path="/caja-chica/rendiciones" element={<RendicionesCajaPage />} />
+            </Route>
+            <Route element={<PermisoRoute recurso="caja.reportes" />}>
+              <Route
+                path="/caja-chica/reportes"
+                element={<Navigate to="/caja-chica/reportes/resumen-caja-banco" replace />}
+              />
+              <Route path="/caja-chica/reportes/:tipo" element={<ReportesCajaChicaPage />} />
+            </Route>
           </Route>
 
           <Route path="/entregas" element={<Navigate to="/inventario/entregas" replace />} />

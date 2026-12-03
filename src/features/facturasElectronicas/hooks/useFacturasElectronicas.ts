@@ -22,7 +22,13 @@ export function useEmisoresQuery(params: Pick<FacturasQuery, "desde" | "hasta" |
 }
 
 export function useEstadoSyncQuery() {
-  return useQuery({ queryKey: queryKeys.facturasElectronicas.estado(), queryFn: getEstadoSync, refetchOnMount: "always" });
+  return useQuery({
+    queryKey: queryKeys.facturasElectronicas.estado(),
+    queryFn: getEstadoSync,
+    refetchOnMount: "always",
+    // Mientras se lee el correo se consulta el avance cada 2 segundos
+    refetchInterval: (query) => (query.state.data?.data.progreso?.enCurso ? 2000 : false)
+  });
 }
 
 export function useSincronizarCorreoMutation() {
@@ -31,7 +37,7 @@ export function useSincronizarCorreoMutation() {
     mutationFn: sincronizarCorreo,
     // Leer el correo no es idempotente a nivel de pantalla: sin reintentos automáticos
     retry: false,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.facturasElectronicas.all })
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.facturasElectronicas.estado() })
   });
 }
 

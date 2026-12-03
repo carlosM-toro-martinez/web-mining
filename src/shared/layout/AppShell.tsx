@@ -63,12 +63,9 @@ export function AppShell() {
   const [isLogisticaExpanded, setIsLogisticaExpanded] = useState(false);
   const [isCajaChicaExpanded, setIsCajaChicaExpanded] = useState(false);
   const yearLabel = useMemo(() => new Date().getFullYear(), []);
-  const isSuperintendente = user?.role === "SUPERINTENDENTE";
-  const isAdministrador = user?.role === "ADMINISTRADOR";
   const isContador = user?.role === "CONTADOR";
   // Inventario usa permisos dinámicos (Sistema → Roles y permisos)
   const canSeeInventorySection = canAny("inventario");
-  const canSeeCajaChicaRoute = isAdmin || isAdministrador || isContador || isSuperintendente;
   // EPP y Ambiental restringidos solo a ADMIN por ahora, a pedido explícito,
   // hasta que se creen roles específicos (ej. Seguridad, Medioambiente) que
   // deban verlos también.
@@ -138,17 +135,18 @@ export function AppShell() {
     return items.filter((item) => can(item.recurso, "ver")) as NavItem[];
   }, [can]);
 
+  // Caja Chica usa permisos dinámicos (Sistema → Roles y permisos)
   const cajaChicaNavItems = useMemo(() => {
-    if (!canSeeCajaChicaRoute) return [];
-    return [
-      { label: "Parámetros", icon: Landmark, to: "/caja-chica/parametros" },
-      { label: "Gastos", icon: Wallet, to: "/caja-chica/gastos" },
-      { label: "Saldos y Movimientos", icon: Scale, to: "/caja-chica/saldos" },
-      { label: "Presupuesto", icon: ClipboardList, to: "/caja-chica/presupuesto" },
-      { label: "Rendiciones", icon: ReceiptText, to: "/caja-chica/rendiciones" },
-      { label: "Reportes", icon: FileBarChart2, to: "/caja-chica/reportes" }
-    ] as NavItem[];
-  }, [canSeeCajaChicaRoute]);
+    const items: Array<NavItem & { recurso: string }> = [
+      { label: "Parámetros", icon: Landmark, to: "/caja-chica/parametros", recurso: "caja.parametros" },
+      { label: "Gastos", icon: Wallet, to: "/caja-chica/gastos", recurso: "caja.gastos" },
+      { label: "Saldos y Movimientos", icon: Scale, to: "/caja-chica/saldos", recurso: "caja.saldos" },
+      { label: "Presupuesto", icon: ClipboardList, to: "/caja-chica/presupuesto", recurso: "caja.presupuestos" },
+      { label: "Rendiciones", icon: ReceiptText, to: "/caja-chica/rendiciones", recurso: "caja.rendiciones" },
+      { label: "Reportes", icon: FileBarChart2, to: "/caja-chica/reportes", recurso: "caja.reportes" }
+    ];
+    return items.filter((item) => can(item.recurso, "ver")) as NavItem[];
+  }, [can]);
 
   const avatarLabel = useMemo(() => {
     const source = user?.nombre?.trim();

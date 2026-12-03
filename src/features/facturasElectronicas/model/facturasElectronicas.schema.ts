@@ -50,26 +50,35 @@ export const emisoresResponseSchema = z.object({
   data: z.array(emisorResumenSchema)
 });
 
+export const progresoSyncSchema = z.object({
+  enCurso: z.boolean(),
+  total: numero,
+  revisados: numero,
+  facturasNuevas: numero,
+  anulaciones: numero,
+  fallidos: numero,
+  iniciadoAt: z.string(),
+  terminadoAt: z.string().nullable(),
+  error: z.string().nullable()
+});
+
+export type ProgresoSync = z.infer<typeof progresoSyncSchema>;
+
 export const estadoSyncSchema = z.object({
   success: z.boolean().optional().default(true),
   data: z.object({
     configurado: z.boolean(),
     ultimaSyncAt: z.string().nullable(),
     ultimoError: z.string().nullable(),
-    total: numero
+    total: numero,
+    progreso: progresoSyncSchema.nullable().optional().default(null)
   })
 });
 
+// Leer el correo corre en segundo plano: la respuesta es el avance, no el resultado final
 export const resultadoSyncSchema = z.object({
   success: z.boolean().optional().default(true),
-  data: z.object({
-    revisados: numero,
-    facturasNuevas: numero,
-    repetidas: numero,
-    anulaciones: numero,
-    ignorados: numero,
-    fallidos: z.array(z.object({ uid: numero, motivo: z.string() }))
-  })
+  data: progresoSyncSchema
 });
 
 const proveedorLiteSchema = z.object({

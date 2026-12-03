@@ -24,22 +24,21 @@ interface DashboardItem {
 }
 
 export function HomePage() {
-  const { user, isAdmin, isSuperintendente, canManageUsers } = useAuth();
+  const { isAdmin, canManageUsers } = useAuth();
 
   // Mismas condiciones de rol que el menú lateral (AppShell.tsx) y los guards
   // de ruta (app/router/guards/*.tsx) — si un rol no puede entrar al módulo,
   // tampoco debe ver su tarjeta acá. Al cambiar el acceso de un módulo, hay
   // que actualizar los 3 lugares juntos (guard, menú, este panel).
-  const isAdministrador = user?.role === "ADMINISTRADOR";
-  const isContador = user?.role === "CONTADOR";
   // Inventario, Personal y Logística ya usan permisos dinámicos (Sistema → Roles y permisos)
   const { canAny, can } = usePermisos();
 
   const canSeeInventario = canAny("inventario");
   const canSeePersonal = canAny("personal");
   const canSeeLogistica = canAny("logistica");
-  const canSeePagos = canAny("pagos");
-  const canSeeCajaChica = isAdmin || isAdministrador || isContador || isSuperintendente;
+  // Cada pantalla de Pagos tiene su propio permiso: la tarjeta solo sale si puede entrar a ESA pantalla
+  const canSeePagos = can("pagos.solicitudes", "ver");
+  const canSeeCajaChica = canAny("caja");
   // EPP y Ambiental: solo ADMIN por ahora, a pedido explícito, hasta que se
   // creen roles específicos (ej. Seguridad, Medioambiente) que deban verlos.
   const canSeeEpp = isAdmin;
