@@ -35,3 +35,5 @@ test-results/caja-chica-preview-tributaria.png
 test-results/caja-chica-rendicion-cerrada.png
 Inventario septiembre.xlsx
 inventario-almacen-general-2026.xlsx
+logs
+tests/visual/out

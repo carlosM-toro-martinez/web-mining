@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Manual 3 · Dirección y administración · Minera Marte</title>
+<style>
+@page { size: A4; margin: 16mm 14mm 18mm; }
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", Arial, sans-serif; color: #1f2937; line-height: 1.55; font-size: 13.5px; max-width: 900px; margin: 0 auto; padding: 24px; }
+h2 { font-size: 21px; margin: 30px 0 10px; padding-bottom: 6px; border-bottom: 3px solid #0f7a55; color: #0f3d2e; break-after: avoid; }
+h3 { font-size: 16px; margin: 20px 0 6px; color: #115e43; break-after: avoid; }
+p, li { margin: 6px 0; }
+figure { margin: 12px 0; break-inside: avoid; text-align: center; }
+figure img { max-width: 100%; max-height: 175mm; width: auto; height: auto; border: 1px solid #d1d5db; border-radius: 6px; }
+figcaption { font-size: 12px; color: #6b7280; font-style: italic; margin-top: 3px; }
+.portada { height: 250mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; break-after: page; }
+.portada .marca { font-size: 15px; letter-spacing: 3px; color: #0f7a55; font-weight: 700; text-transform: uppercase; }
+.portada h1 { font-size: 34px; margin: 14px 0 6px; color: #0f3d2e; }
+.portada .quien { font-size: 20px; color: #0f7a55; font-weight: 700; }
+.portada .para { margin-top: 26px; max-width: 520px; color: #4b5563; font-size: 15px; }
+.portada .autor { margin-top: 60px; font-size: 15px; color: #374151; }
+.portada .autor b { display: block; font-size: 18px; color: #0f3d2e; margin-top: 2px; }
+.portada .ver { margin-top: 18px; color: #6b7280; }
+.nota, .aviso { padding: 9px 13px; border-radius: 6px; margin: 10px 0; break-inside: avoid; }
+.nota { background: #ecfdf5; border-left: 4px solid #10b981; }
+.aviso { background: #fffbeb; border-left: 4px solid #f59e0b; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; break-inside: avoid; }
+th, td { border: 1px solid #d1d5db; padding: 6px 9px; text-align: left; vertical-align: top; }
+th { background: #f0fdf4; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+ol.toc { columns: 2; column-gap: 30px; } .toc li { margin: 3px 0; break-inside: avoid; }
+ol.pasos { list-style: none; padding-left: 0; counter-reset: paso; }
+ol.pasos li { counter-increment: paso; padding-left: 34px; position: relative; break-inside: avoid; }
+ol.pasos li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: #0f7a55; color: #fff; text-align: center; font-weight: 700; font-size: 13px; line-height: 24px; }
+</style></head><body>
+<div class="portada">
+  <div class="marca">Minera Marte · Sistema minero integral</div>
+  <h1>Manual de usuario</h1>
+  <div class="quien">Manual 3 · Dirección y administración</div>
+  <div class="para">Para la dirección: tienen sus propias tareas, nadie revisa su parte, y ven y revisan los partes de todas las áreas. Incluye la configuración del organigrama, las áreas y los permisos.</div>
+  <div class="autor">Elaborado por<b>Ing. Carlos Mario Toro Martinez</b></div>
+  <div class="ver">Módulo Tareas y Parte diario · Diciembre de 2026</div>
+</div>
+<h2 style="margin-top:0">Contenido</h2>
+<ol class="toc">
+<li>Tu lugar en el sistema</li>
+<li>Tu propio parte (sin revisor)</li>
+<li>Revisar los partes de todas las áreas</li>
+<li>Asignar tareas a cualquier persona</li>
+<li>Avance global de la empresa</li>
+<li>Organigrama: quién responde a quién</li>
+<li>Áreas de trabajo</li>
+<li>Permisos en «Roles y permisos»</li>
+<li>Puesta en marcha recomendada</li>
+<li>Datos de demostración para capacitar</li>
+<li>Preguntas frecuentes</li>
+</ol>
+<h2>1. Tu lugar en el sistema</h2>
+
+<p>La dirección (<b>Superintendente</b> y <b>Administrador</b>) ocupa lo más alto del organigrama. Esto significa:</p>
+<ul>
+  <li><b>Tienes tu propio parte</b> y tus propias tareas, como cualquier persona (ver Manual 1).</li>
+  <li><b>Nadie revisa tu parte:</b> no tienes jefe, así que al entregarlo queda registrado y no espera aprobación.</li>
+  <li><b>Revisas todo:</b> con el permiso <code>tareas.global</code> ves y revisas los partes de <u>todas las áreas</u> y puedes asignar tareas a cualquier persona.</li>
+  <li><b>Configuras la estructura</b> (organigrama, áreas y permisos) si tienes los permisos de administración.</li>
+</ul>
+<p>Todo el módulo está en el menú lateral, en la opción <b>Tareas</b>, que se despliega con: <b>Mi parte del día</b>, <b>Historial y revisión</b> y <b>Avance de tareas</b>.</p>
+<table>
+  <tr><th>Rol</th><th>Qué recibe por defecto</th></tr>
+  <tr><td><b>ADMIN</b></td><td>Todo: revisar todas las áreas, Organigrama, Áreas de trabajo y permisos.</td></tr>
+  <tr><td><b>Superintendente</b> y <b>Administrador</b></td><td>Ver y asignar en todas las áreas (<code>tareas.global</code>). El Organigrama y las Áreas son solo del rol ADMIN, hasta que se los den.</td></tr>
+  <tr><td>Demás roles</td><td>Ven lo suyo y lo de las personas que tengan a cargo en el organigrama.</td></tr>
+</table>
+<h2>2. Tu propio parte (sin revisor)</h2>
+
+<figure><img src="img/d01-mi-parte-direccion.png" alt="Mi parte del día de la dirección."><figcaption>Figura 1. Mi parte del día de la dirección.</figcaption></figure>
+<p>Se llena igual que el de cualquier persona: tareas, horas de inicio y final, qué hiciste, avance y sugerencias/observaciones. Al final, en <b>Entrega y revisión</b> se indica que no tienes jefe asignado.</p>
+<figure><img src="img/d02-direccion-sin-revisor.png" alt="Sin jefe asignado: el parte queda registrado y no espera revisión."><figcaption>Figura 2. Sin jefe asignado: el parte queda registrado y no espera revisión.</figcaption></figure>
+<h2>3. Revisar los partes de todas las áreas</h2>
+
+<p><b>Tareas → Historial y revisión</b> abre en la pestaña <b>De mi equipo</b>, que para la dirección incluye <b>a todas las personas</b> de todas las áreas.</p>
+<figure><img src="img/d03-historial-y-revision-todos.png" alt="Partes de todas las áreas, con contadores y filtros."><figcaption>Figura 3. Partes de todas las áreas, con contadores y filtros.</figcaption></figure>
+<ul>
+  <li><b>Contadores</b> (Por revisar, Devueltos, Revisados, Sin entregar) para filtrar.</li>
+  <li><b>Periodo</b>, <b>Persona</b> (cualquiera) y <b>Buscar</b> por nombre.</li>
+  <li>Pulsa una fila para abrir el parte; las «Por revisar» tienen el botón <b>Revisar</b>.</li>
+</ul>
+<figure><img src="img/d04-por-revisar-de-todas-las-areas.png" alt="Bandeja «Por revisar» con partes de varias áreas."><figcaption>Figura 4. Bandeja «Por revisar» con partes de varias áreas.</figcaption></figure>
+<h3>Cómo se revisa un parte</h3>
+<p>El parte de otra persona se muestra siempre en <b>solo lectura</b>: tabla clara con horario, tarea, qué hizo, avance y estado, más sugerencias, observaciones y nota. Abajo, en <b>Entrega y revisión</b>:</p>
+<ul>
+  <li><b>Aprobar parte</b> (con comentario opcional): queda <i>Revisado</i> con tu nombre.</li>
+  <li><b>Devolver para corregir</b>: el motivo es obligatorio; la persona recibe un aviso con tu mensaje y el parte vuelve a borrador.</li>
+  <li>También puedes escribir mensajes sueltos en la conversación del parte.</li>
+</ul>
+<figure><img src="img/d07-parte-de-cualquier-persona.png" alt="El parte de cualquier persona, visto por la dirección (solo lectura)."><figcaption>Figura 5. El parte de cualquier persona, visto por la dirección (solo lectura).</figcaption></figure>
+<div class="nota">Aunque la dirección pueda revisar todo, lo normal es que cada parte lo revise su jefe directo. Interviene la dirección cuando hace falta supervisar, o cuando una persona no tiene jefe asignado.</div>
+<h2>4. Asignar tareas a cualquier persona</h2>
+
+<p>Desde el parte de cualquier persona, el botón <b>Asignarle una tarea</b> abre la ventana de nueva tarea (título obligatorio; descripción, prioridad, fecha de inicio y fecha límite opcionales). La persona recibe un aviso en su campanita y la tarea aparece en su parte con «Asignada por …».</p>
+<p>La dirección no llena las horas ni el avance de las tareas de otros: eso lo declara cada persona. Si algo debe corregirse, se devuelve el parte con un mensaje.</p>
+<h2>5. Avance global de la empresa</h2>
+
+<p><b>Tareas → Avance de tareas</b> muestra el tablero de todas las áreas: indicadores, distribución por estado y prioridad, evolución, comparación por área y por persona.</p>
+<figure><img src="img/d05-avance-global.png" alt="Avance global de todas las áreas."><figcaption>Figura 6. Avance global de todas las áreas.</figcaption></figure>
+<ul>
+  <li><b>Filtro por área</b> y por persona para enfocarse.</li>
+  <li><b>Periodos:</b> Hoy, Esta semana, Este mes, Mes anterior u Otro período.</li>
+  <li><b>PDF y Excel:</b> descargan el informe del periodo para reuniones y archivo.</li>
+</ul>
+<figure><img src="img/d06-avance-filtrado-por-area.png" alt="Avance filtrado por área."><figcaption>Figura 7. Avance filtrado por área.</figcaption></figure>
+<h2>6. Organigrama: quién responde a quién</h2>
+
+<p><b>Tareas → Organigrama</b> (permiso <code>tareas.organigrama</code>; por defecto solo ADMIN). De esta estructura depende <b>quién ve y revisa a quién</b>.</p>
+<figure><img src="img/d08-organigrama.png" alt="Organigrama: Dirección → jefe de área → subjefes → personal."><figcaption>Figura 8. Organigrama: Dirección → jefe de área → subjefes → personal.</figcaption></figure>
+<ul>
+  <li>Arriba está la <b>Dirección</b>; debajo, cada <b>área</b> con su jefe (el jefe de área no tiene superior).</li>
+  <li>Bajo el jefe pueden colgar subjefes y personal, en tantos niveles como se necesite.</li>
+  <li>Una persona puede tener <b>dos o más jefes</b> y aparece bajo cada uno.</li>
+  <li>Las personas con rol <i>Trabajador</i> genérico no aparecen.</li>
+</ul>
+<h3>Poner personas a cargo de alguien</h3>
+<ol class="pasos">
+  <li>Ubica a la persona que será jefe y pulsa el botón <b>+</b> junto a su nombre.</li>
+  <li>Elige a las personas que quedarán a su cargo y confirma.</li>
+  <li>Desde ese momento el jefe ve su parte, su avance y puede asignarle tareas y revisarla.</li>
+</ol>
+<figure><img src="img/d09-organigrama-agregar-a-cargo.png" alt="Selector para agregar personas a cargo de un jefe."><figcaption>Figura 9. Selector para agregar personas a cargo de un jefe.</figcaption></figure>
+<ul>
+  <li>Para <b>quitar</b> un vínculo, usa la <b>×</b> sobre esa persona dentro de ese jefe. No se borran sus tareas ni partes.</li>
+  <li>No se permiten <b>ciclos</b> (A jefe de B y B jefe de A).</li>
+  <li>Si una persona no tiene jefe elegido, su jefe es el <b>jefe de su área</b>.</li>
+</ul>
+<h2>7. Áreas de trabajo</h2>
+
+<p><b>Tareas → Áreas de trabajo</b> (permiso <code>tareas.areas</code> · gestionar). Las áreas iniciales son Administrativa, Minera, Geología y Almacenes.</p>
+<figure><img src="img/d10-areas-de-trabajo.png" alt="Gestión de áreas: jefe y miembros de cada una."><figcaption>Figura 10. Gestión de áreas: jefe y miembros de cada una.</figcaption></figure>
+<ul>
+  <li><b>Crear, renombrar y desactivar</b> áreas.</li>
+  <li><b>Jefe de área:</b> ve y revisa a todos los miembros del área que no tengan otro jefe elegido en el organigrama.</li>
+  <li><b>Miembros:</b> las personas del área; una persona pertenece a una sola área.</li>
+</ul>
+<h2>8. Permisos en «Roles y permisos»</h2>
+
+<p>Los permisos del módulo se administran en <b>Sistema → Roles y permisos</b>: elige el rol y, en el módulo <b>Tareas</b>, marca lo que corresponda.</p>
+<figure><img src="img/d11-roles-y-permisos.png" alt="Roles y permisos. El módulo Tareas aparece en la lista de cada rol."><figcaption>Figura 11. Roles y permisos. El módulo Tareas aparece en la lista de cada rol.</figcaption></figure>
+<table>
+  <tr><th>Permiso</th><th>Efecto</th><th>Por defecto</th></tr>
+  <tr><td><code>tareas.global · ver</code></td><td>Ve y revisa los partes y el avance de todas las áreas.</td><td>ADMIN, Superintendente, Administrador</td></tr>
+  <tr><td><code>tareas.global · asignar</code></td><td>Puede asignar tareas a cualquier persona.</td><td>ADMIN, Superintendente, Administrador</td></tr>
+  <tr><td><code>tareas.organigrama · ver</code></td><td>Ve la página Organigrama.</td><td>Solo ADMIN</td></tr>
+  <tr><td><code>tareas.areas · gestionar</code></td><td>Crea y edita áreas, jefes, miembros y líneas de mando.</td><td>Solo ADMIN</td></tr>
+</table>
+<div class="aviso">Todas las personas con usuario tienen acceso al módulo (su parte, su historial y su avance). Los permisos de arriba solo amplían lo que ven de <i>otros</i>. Los jefes no necesitan ningún permiso para ver y revisar a su equipo: eso lo da el organigrama.</div>
+<h2>9. Puesta en marcha recomendada</h2>
+
+<ol class="pasos">
+  <li><b>Áreas:</b> revisa en <i>Áreas de trabajo</i> que existan Administrativa, Minera, Geología y Almacenes, y elige el <b>jefe</b> de cada una.</li>
+  <li><b>Miembros:</b> asigna a cada persona a su área.</li>
+  <li><b>Organigrama:</b> dentro de cada área, cuelga al personal de su jefe o subjefe; usa varios jefes cuando corresponda.</li>
+  <li><b>Verificación:</b> entra con un usuario de prueba de cada nivel y comprueba que cada jefe ve solo a su gente.</li>
+  <li><b>Permisos:</b> si otro rol (por ejemplo, un gerente) debe ver todo, dale <code>tareas.global</code>.</li>
+  <li><b>Comunicación:</b> reparte el Manual 1 al personal y el Manual 2 a los jefes.</li>
+</ol>
+<h2>10. Datos de demostración para capacitar</h2>
+
+<p>Para practicar sin tocar datos reales existe una carga de <b>datos ficticios</b> (noviembre y diciembre de 2026): 11 usuarios con jerarquías de varios niveles, personas con dos jefes, más de 500 tareas, reportes diarios, mensajes de revisión y avisos.</p>
+<table>
+  <tr><th>Usuario</th><th>Rol demo</th><th>Posición</th></tr>
+  <tr><td>demo.admin@demo.marte.local</td><td>Administrador del sistema</td><td>Ve y configura todo</td></tr>
+  <tr><td>demo.super@demo.marte.local</td><td>Superintendente</td><td>Dirección: revisa todas las áreas</td></tr>
+  <tr><td>demo.marcos@demo.marte.local</td><td>Seguridad</td><td>Jefe del área Minera</td></tr>
+  <tr><td>demo.elena@demo.marte.local</td><td>Seguridad</td><td>Subjefa (reporta a Marcos)</td></tr>
+  <tr><td>demo.luis@demo.marte.local</td><td>Seguridad</td><td>Trabajador con dos jefes: Elena y Marcos</td></tr>
+  <tr><td>demo.pablo@demo.marte.local</td><td>Seguridad</td><td>Dos jefes: Elena y Tomás (cruza áreas)</td></tr>
+  <tr><td>demo.rosa@demo.marte.local</td><td>Medioambiente</td><td>Reporta a Elena</td></tr>
+  <tr><td>demo.andrea@demo.marte.local</td><td>Geólogo admin</td><td>Jefa del área Geología</td></tr>
+  <tr><td>demo.tomas@demo.marte.local</td><td>Geólogo</td><td>Subjefe (reporta a Andrea)</td></tr>
+  <tr><td>demo.carla@demo.marte.local</td><td>Geólogo</td><td>Reporta a Tomás</td></tr>
+  <tr><td>demo.ivan@demo.marte.local</td><td>Geólogo</td><td>Dos jefes: Tomás y Andrea</td></tr>
+</table>
+<p>Contraseña de todos: <code>Demo1234!</code><br>
+Cargar (carpeta <code>api-marte</code>): <code>npx tsx src/seedTareasDemo.ts</code> · Eliminar toda la demostración: <code>npx tsx src/seedTareasDemo.ts --limpiar</code></p>
+<div class="aviso">Solo para ambientes de prueba/capacitación. <b>No ejecutar en producción.</b> La demostración usa temporalmente las áreas Minera y Geología (les asigna jefes demo); al limpiar, esos jefes se quitan y deben volver a definirse.</div>
+<h2>11. Preguntas frecuentes</h2>
+
+<table>
+  <tr><th>Situación</th><th>Qué hacer</th></tr>
+  <tr><td>Un jefe dice que no ve a una persona.</td><td>Revisa el Organigrama: esa persona debe colgar de él (directa o indirectamente) o ser miembro del área que él jefatura sin otro jefe elegido.</td></tr>
+  <tr><td>Alguien no aparece en el organigrama.</td><td>Tiene rol Trabajador genérico o está inactivo.</td></tr>
+  <tr><td>Quiero que un gerente vea todo sin asignar.</td><td>Dale solo <code>tareas.global · ver</code> en Roles y permisos.</td></tr>
+  <tr><td>Quiero quitar el acceso global al Administrador.</td><td>En Roles y permisos, desmarca <code>tareas.global</code> en ese rol: pasará a ver solo a quienes tenga a cargo.</td></tr>
+  <tr><td>Un parte no tiene quién lo revise.</td><td>La persona no tiene jefe ni área con jefe: ubícala en el Organigrama o define el jefe de su área.</td></tr>
+  <tr><td>Error 500 o pantalla en blanco tras una actualización.</td><td>Reiniciar el servidor para cargar la versión nueva. Avisar a sistemas.</td></tr>
+</table>
+<p style="margin-top:34px;color:#6b7280;text-align:center">— Fin del manual —<br>Elaborado por Ing. Carlos Mario Toro Martinez</p>
+</body></html>

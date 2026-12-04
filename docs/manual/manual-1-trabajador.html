@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Manual 1 · Trabajador · Minera Marte</title>
+<style>
+@page { size: A4; margin: 16mm 14mm 18mm; }
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", Arial, sans-serif; color: #1f2937; line-height: 1.55; font-size: 13.5px; max-width: 900px; margin: 0 auto; padding: 24px; }
+h2 { font-size: 21px; margin: 30px 0 10px; padding-bottom: 6px; border-bottom: 3px solid #0f7a55; color: #0f3d2e; break-after: avoid; }
+h3 { font-size: 16px; margin: 20px 0 6px; color: #115e43; break-after: avoid; }
+p, li { margin: 6px 0; }
+figure { margin: 12px 0; break-inside: avoid; text-align: center; }
+figure img { max-width: 100%; max-height: 175mm; width: auto; height: auto; border: 1px solid #d1d5db; border-radius: 6px; }
+figcaption { font-size: 12px; color: #6b7280; font-style: italic; margin-top: 3px; }
+.portada { height: 250mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; break-after: page; }
+.portada .marca { font-size: 15px; letter-spacing: 3px; color: #0f7a55; font-weight: 700; text-transform: uppercase; }
+.portada h1 { font-size: 34px; margin: 14px 0 6px; color: #0f3d2e; }
+.portada .quien { font-size: 20px; color: #0f7a55; font-weight: 700; }
+.portada .para { margin-top: 26px; max-width: 520px; color: #4b5563; font-size: 15px; }
+.portada .autor { margin-top: 60px; font-size: 15px; color: #374151; }
+.portada .autor b { display: block; font-size: 18px; color: #0f3d2e; margin-top: 2px; }
+.portada .ver { margin-top: 18px; color: #6b7280; }
+.nota, .aviso { padding: 9px 13px; border-radius: 6px; margin: 10px 0; break-inside: avoid; }
+.nota { background: #ecfdf5; border-left: 4px solid #10b981; }
+.aviso { background: #fffbeb; border-left: 4px solid #f59e0b; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; break-inside: avoid; }
+th, td { border: 1px solid #d1d5db; padding: 6px 9px; text-align: left; vertical-align: top; }
+th { background: #f0fdf4; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+ol.toc { columns: 2; column-gap: 30px; } .toc li { margin: 3px 0; break-inside: avoid; }
+ol.pasos { list-style: none; padding-left: 0; counter-reset: paso; }
+ol.pasos li { counter-increment: paso; padding-left: 34px; position: relative; break-inside: avoid; }
+ol.pasos li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: #0f7a55; color: #fff; text-align: center; font-weight: 700; font-size: 13px; line-height: 24px; }
+</style></head><body>
+<div class="portada">
+  <div class="marca">Minera Marte · Sistema minero integral</div>
+  <h1>Manual de usuario</h1>
+  <div class="quien">Manual 1 · Trabajador</div>
+  <div class="para">Para quien crea su parte diario de actividades y espera a que su jefe lo revise. No tiene personas a su cargo.</div>
+  <div class="autor">Elaborado por<b>Ing. Carlos Mario Toro Martinez</b></div>
+  <div class="ver">Módulo Tareas y Parte diario · Diciembre de 2026</div>
+</div>
+<h2 style="margin-top:0">Contenido</h2>
+<ol class="toc">
+<li>¿Qué es el parte diario y quién eres tú en el sistema?</li>
+<li>Tu día en 5 pasos</li>
+<li>La pantalla «Mi parte del día»</li>
+<li>Crear tareas</li>
+<li>Llenar las actividades del día (horas y avance)</li>
+<li>Sugerencias, observaciones y nota</li>
+<li>Entregar tu parte</li>
+<li>Después de entregar: aprobado o devuelto</li>
+<li>La campanita y su sonido</li>
+<li>Tu historial y tu avance</li>
+<li>Preguntas frecuentes</li>
+</ol>
+<h2>1. ¿Qué es el parte diario y quién eres tú en el sistema?</h2>
+
+<p>El <b>parte diario</b> reemplaza al formulario en papel (INICIO · FINAL · TAREA · %, Sugerencias, Observaciones, Nota
+y las casillas <i>Entregado – Por revisar – Revisado</i>). Cada día anotas <b>qué tareas trabajaste, de qué hora a qué hora
+y cuánto avanzaste</b>; al terminar lo <b>entregas</b> y tu jefe lo <b>revisa</b>.</p>
+<p>Este manual es para ti si <b>llenas tu parte y esperas la revisión</b>. Tú solo ves lo tuyo: tu parte, tus tareas y tu avance.
+Quienes están por encima de ti en el organigrama pueden leer tu parte, aprobarlo o devolverlo con un mensaje.</p>
+<p>Todo el módulo está en el menú lateral, en la opción <b>Tareas</b>, que se despliega con: <b>Mi parte del día</b>, <b>Historial y revisión</b> y <b>Avance de tareas</b>.</p>
+<div class="nota">Todas las personas con usuario tienen acceso al módulo Tareas. Lo que cada una ve más allá de lo suyo
+depende de su lugar en el organigrama.</div>
+<h2>2. Tu día en 5 pasos</h2>
+
+<ol class="pasos">
+  <li>Entra a <b>Tareas → Mi parte del día</b>. Siempre abre en el día de hoy.</li>
+  <li>Revisa tus tareas (las que creaste y las que te asignó tu jefe) o agrega nuevas.</li>
+  <li>Por cada tarea que trabajaste, anota la hora de <b>Inicio</b> y de <b>Final</b>, qué hiciste y el <b>avance %</b>.</li>
+  <li>Escribe, si corresponde, tus <b>Sugerencias</b>, <b>Observaciones</b> y <b>Nota</b>.</li>
+  <li>Pulsa <b>Entregar parte</b>. Tu jefe recibe un aviso para revisarlo.</li>
+</ol>
+<p>Si tu jefe lo devuelve, la campanita te avisa con el motivo: corriges y vuelves a entregar.</p>
+<h2>3. La pantalla «Mi parte del día»</h2>
+
+<figure><img src="img/t01-mi-parte-del-dia.png" alt="Mi parte del día: resumen, actividades, sugerencias y entrega."><figcaption>Figura 1. Mi parte del día: resumen, actividades, sugerencias y entrega.</figcaption></figure>
+<ul>
+  <li><b>Día:</b> flechas ‹ › y calendario para cambiar de fecha; el botón <i>Hoy</i> te regresa al día actual (hora de Bolivia).</li>
+  <li><b>Imprimir, PDF y Excel:</b> sacan tu parte del día en el formato del formulario.</li>
+  <li><b>Resumen:</b> avance del día, tareas, listas, abiertas y las <b>horas trabajadas</b>.</li>
+  <li><b>Actividades del día:</b> la tabla que llenas (ver sección 5).</li>
+  <li><b>Entrega y revisión:</b> al final, el estado de tu parte y los mensajes de tu jefe.</li>
+</ul>
+<p>El aviso amarillo «tareas sin terminar de días anteriores» te ofrece <b>Traerlas a este día</b> para continuarlas hoy.</p>
+<h2>4. Crear tareas</h2>
+
+<p>Puedes asignarte tus propias tareas de dos formas:</p>
+<ul>
+  <li><b>Rápida:</b> escribe el título en la barra «Escribe una tarea y presiona Enter» y pulsa Enter.</li>
+  <li><b>Completa:</b> botón <b>Nueva tarea</b>, donde puedes poner descripción, prioridad, fecha de inicio y fecha límite.</li>
+</ul>
+<figure><img src="img/t02-nueva-tarea.png" alt="Ventana «Nueva tarea». Solo el título es obligatorio; no se piden horas."><figcaption>Figura 2. Ventana «Nueva tarea». Solo el título es obligatorio; no se piden horas.</figcaption></figure>
+<div class="nota"><b>Tareas de varios días:</b> pon una fecha de inicio y una fecha límite. La tarea aparece en tu parte de cada día
+del periodo, con el avance acumulado. <b>Las horas no se ponen en la tarea</b>: se anotan cada día, en la tabla de actividades.</div>
+<p>Las tareas que te asigna tu jefe aparecen con «Asignada por …». De ellas solo puedes reportar horas y avance; no puedes cambiarles el título ni borrarlas.</p>
+<h2>5. Llenar las actividades del día (horas y avance)</h2>
+
+<p>Esta tabla <b>es tu parte</b>: es lo que tu jefe lee. Cada fila es una tarea y se llena allí mismo, sin ventanas; se guarda sola al salir de cada casilla.</p>
+<figure><img src="img/t03-actividades-del-dia.png" alt="Actividades del día: inicio, final, qué hice y avance."><figcaption>Figura 3. Actividades del día: inicio, final, qué hice y avance.</figcaption></figure>
+<ol class="pasos">
+  <li><b>Inicio y Final:</b> la hora en que empezaste y terminaste de trabajar hoy en esa tarea (por ejemplo 08:00 y 12:30). Verás «4 h hoy».</li>
+  <li><b>¿Qué hice hoy en esta tarea?</b> Una frase de lo realizado (opcional, pero muy útil para quien revisa).</li>
+  <li><b>Avance:</b> mueve la barra al porcentaje <u>acumulado</u> de la tarea (ayer 70 %, hoy 95 %). Verás «Ayer: 70 %».</li>
+  <li>Si la terminaste, marca el <b>círculo</b> de la izquierda (queda al 100 %).</li>
+</ol>
+<ul>
+  <li>Si la hora final es menor que la de inicio, la casilla se marca en rojo y no se guarda.</li>
+  <li>Cada día tiene sus propias horas, nota y avance, aunque sea la misma tarea.</li>
+  <li>Mientras tu parte no esté <i>Revisado</i> puedes corregir lo que escribiste.</li>
+</ul>
+<h2>6. Sugerencias, observaciones y nota</h2>
+
+<figure><img src="img/t04-sugerencias-observaciones-nota.png" alt="Los tres cuadros de texto libre del parte."><figcaption>Figura 4. Los tres cuadros de texto libre del parte.</figcaption></figure>
+<ul>
+  <li><b>Sugerencias:</b> ideas o mejoras que propones.</li>
+  <li><b>Observaciones:</b> novedades, problemas o pendientes del día (por ejemplo, «falla eléctrica de 40 minutos»).</li>
+  <li><b>Nota:</b> cualquier aclaración adicional.</li>
+</ul>
+<p>Escribe y pulsa <b>Guardar</b>. El botón se activa cuando hay cambios sin guardar.</p>
+<h2>7. Entregar tu parte</h2>
+
+<p>Cuando terminaste la jornada, baja a <b>Entrega y revisión</b> y pulsa <b>Entregar parte</b>. Necesitas tener al menos una tarea ese día.</p>
+<figure><img src="img/t05-entrega-borrador.png" alt="Tu parte en «Llenando», con el botón Entregar parte. Se indica quién lo revisa."><figcaption>Figura 5. Tu parte en «Llenando», con el botón Entregar parte. Se indica quién lo revisa.</figcaption></figure>
+<figure><img src="img/t06-confirmar-entrega.png" alt="Confirmación: se avisará a quien revisa tu parte."><figcaption>Figura 6. Confirmación: se avisará a quien revisa tu parte.</figcaption></figure>
+<figure><img src="img/t07-parte-entregado.png" alt="Parte entregado: queda «Por revisar»."><figcaption>Figura 7. Parte entregado: queda «Por revisar».</figcaption></figure>
+<p>El estado pasa por tres pasos: <b>Llenando → Entregado (por revisar) → Revisado</b>. Tu jefe recibe un aviso en su campanita.</p>
+<h2>8. Después de entregar: aprobado o devuelto</h2>
+
+<p>Quien revisa tu parte puede <b>aprobarlo</b> (queda <i>Revisado</i>, con su nombre y un comentario opcional) o <b>devolverlo</b>
+para que lo corrijas. Revisa cualquiera de tus superiores en el organigrama, no solo tu jefe directo.</p>
+<h3>Si te lo devuelven</h3>
+<p>Te llega un aviso en la campanita 🔔 con el motivo. Al pulsarlo se abre tu parte.</p>
+<figure><img src="img/t08-campanita-aviso-de-devolucion.png" alt="La campanita avisa que te devolvieron el parte y el motivo."><figcaption>Figura 8. La campanita avisa que te devolvieron el parte y el motivo.</figcaption></figure>
+<figure><img src="img/t09-parte-devuelto-con-motivo.png" alt="En tu parte aparece el recuadro «Tu parte fue devuelto para corregir» con el mensaje."><figcaption>Figura 9. En tu parte aparece el recuadro «Tu parte fue devuelto para corregir» con el mensaje.</figcaption></figure>
+<ol class="pasos">
+  <li>Lee el motivo y corrige las tareas, horas o textos que se pidieron.</li>
+  <li>Si quieres, <b>responde</b> en el cuadro de mensajes (Enviar, o Ctrl + Enter).</li>
+  <li>Pulsa <b>Volver a entregar</b>.</li>
+</ol>
+<figure><img src="img/t10-respuesta-y-nueva-entrega.png" alt="Tu respuesta queda en la conversación y el parte vuelve a «Por revisar»."><figcaption>Figura 10. Tu respuesta queda en la conversación y el parte vuelve a «Por revisar».</figcaption></figure>
+<div class="nota">Los mensajes quedan guardados dentro del parte: tú y tus superiores pueden seguir escribiendo en él.</div>
+<h2>9. La campanita y su sonido</h2>
+
+<p>La campanita 🔔 del encabezado muestra cuántos avisos tienes sin leer y se actualiza sola cada 30 segundos. Recibes un aviso cuando:</p>
+<ul>
+  <li>te <b>devuelven</b> o <b>aprueban</b> tu parte;</li>
+  <li>alguien te <b>escribe</b> en tu parte;</li>
+  <li>te <b>asignan una tarea</b>.</li>
+</ul>
+<p>Al pulsar un aviso se abre el parte correspondiente y se marca como leído. También puedes usar <i>Marcar todas como leídas</i>.</p>
+<div class="nota"><b>Sonido:</b> si al iniciar sesión o abrir el sistema tienes avisos sin leer, suena una campanita de dos tonos, y también cuando llega uno nuevo.
+Algunos navegadores no permiten sonido hasta que toques la página: sonará en tu primer clic. Para silenciarla usa el icono del parlante dentro del panel de la campanita.</div>
+<h2>10. Tu historial y tu avance</h2>
+
+<h3>Historial</h3>
+<p><b>Tareas → Historial y revisión</b> muestra, en una tabla, todos tus partes: fecha, estado (Sin entregar, Por revisar, Devuelto, Revisado), tareas, avance y el último mensaje de quien te revisó. Pulsa una fila para abrir ese día. Los cuadros de arriba (<i>Por revisar, Devueltos, Revisados, Sin entregar</i>) filtran la tabla.</p>
+<figure><img src="img/t11-mis-partes.png" alt="Historial de tus partes."><figcaption>Figura 11. Historial de tus partes.</figcaption></figure>
+<h3>Mi avance</h3>
+<p><b>Tareas → Avance de tareas</b> muestra tus indicadores y gráficas por periodo (Hoy, Semana, Mes, Mes anterior u otro rango): tareas completadas, en proceso, pendientes, atrasadas y tu cumplimiento. Con <b>PDF</b> y <b>Excel</b> descargas tu informe.</p>
+<figure><img src="img/t12-mi-avance.png" alt="Tu tablero de avance."><figcaption>Figura 12. Tu tablero de avance.</figcaption></figure>
+<h2>11. Preguntas frecuentes</h2>
+
+<table>
+  <tr><th>Situación</th><th>Qué hacer</th></tr>
+  <tr><td>No puedo cambiar el título de una tarea.</td><td>Fue asignada por tu jefe: solo puedes reportar horas, avance y lo que hiciste.</td></tr>
+  <tr><td>Se puso en rojo la hora.</td><td>La hora final debe ser posterior a la de inicio, ambas del mismo día.</td></tr>
+  <tr><td>La tarea de ayer no aparece hoy.</td><td>Si no era de varios días y quedó sin terminar, usa «Traerlas a este día».</td></tr>
+  <tr><td>No puedo editar mi parte.</td><td>Ya está <i>Revisado</i>. Pide a quien lo revisó que lo devuelva.</td></tr>
+  <tr><td>No me deja entregar.</td><td>Necesitas al menos una tarea en ese día.</td></tr>
+  <tr><td>No veo el menú Organigrama ni Áreas.</td><td>Es normal: son para administración.</td></tr>
+  <tr><td>Mi parte dice que no tengo jefe asignado.</td><td>Pide al administrador que te ubique en el organigrama.</td></tr>
+  <tr><td>La campanita no suena.</td><td>Toca cualquier parte de la página una vez (el navegador lo exige) y revisa que el parlante del panel no esté silenciado.</td></tr>
+</table>
+<p style="margin-top:34px;color:#6b7280;text-align:center">— Fin del manual —<br>Elaborado por Ing. Carlos Mario Toro Martinez</p>
+</body></html>

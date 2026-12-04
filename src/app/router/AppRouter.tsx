@@ -59,6 +59,11 @@ import { CajaChicaRoute } from "@/app/router/guards/CajaChicaRoute";
 import { PersonalRoute } from "@/app/router/guards/PersonalRoute";
 import { PermisoRoute } from "@/app/router/guards/PermisoRoute";
 import { RolesPage } from "@/pages/sistema/RolesPage";
+import { ParteDiarioPage } from "@/pages/tareas/ParteDiarioPage";
+import { PartesPage } from "@/pages/tareas/PartesPage";
+import { TareasAvancePage } from "@/pages/tareas/TareasAvancePage";
+import { OrganigramaPage } from "@/pages/tareas/OrganigramaPage";
+import { TareasAreasPage } from "@/pages/tareas/TareasAreasPage";
 import { EppRoute } from "@/app/router/guards/EppRoute";
 import { AmbientalRoute } from "@/app/router/guards/AmbientalRoute";
 
@@ -99,6 +104,16 @@ export function AppRouter() {
           </Route>
           <Route element={<PermisoRoute recurso="sistema.roles" />}>
             <Route path="/sistema/roles" element={<RolesPage />} />
+          </Route>
+          {/* Parte diario y tareas: todo trabajador ve lo suyo; jefes y la cabeza ven más (lo decide el servidor) */}
+          <Route path="/tareas" element={<ParteDiarioPage />} />
+          <Route path="/tareas/partes" element={<PartesPage />} />
+          <Route path="/tareas/avance" element={<TareasAvancePage />} />
+          <Route element={<PermisoRoute recurso="tareas.organigrama" />}>
+            <Route path="/tareas/organigrama" element={<OrganigramaPage />} />
+          </Route>
+          <Route element={<PermisoRoute recurso="tareas.areas" accion="gestionar" />}>
+            <Route path="/tareas/areas" element={<TareasAreasPage />} />
           </Route>
           <Route path="/kardex-valorado" element={<KardexValoradoPage />} />
           <Route path="/perfil" element={<ProfilePage />} />

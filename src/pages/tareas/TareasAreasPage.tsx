@@ -1,0 +1,289 @@
+import { useMemo, useState, type FormEvent } from "react";
+import { Crown, Plus, Search, Trash2, UsersRound } from "lucide-react";
+import { normalizeApiError } from "@/shared/api/core/apiError";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { Modal } from "@/shared/ui/Modal";
+import { useToast } from "@/shared/ui/toast/ToastProvider";
+import {
+  useActualizarAreaMutation,
+  useAreasQuery,
+  useCrearAreaMutation,
+  useDefinirMiembrosMutation,
+  useEliminarAreaMutation,
+  useUsuariosAreasQuery
+} from "@/features/tareas/hooks/useTareas";
+import type { Area } from "@/features/tareas/model/tareas.schema";
+import { inputTarea } from "@/features/tareas/components/TareaModal";
+
+const card = "rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)]";
+
+export function TareasAreasPage() {
+  const { showError, showSuccess } = useToast();
+  const areasQuery = useAreasQuery();
+  const usuariosQuery = useUsuariosAreasQuery();
+  const crear = useCrearAreaMutation();
+  const actualizar = useActualizarAreaMutation();
+  const eliminar = useEliminarAreaMutation();
+  const miembros = useDefinirMiembrosMutation();
+
+  const [nuevaNombre, setNuevaNombre] = useState("");
+  const [editandoMiembros, setEditandoMiembros] = useState<Area | null>(null);
+  const [aBorrar, setABorrar] = useState<Area | null>(null);
+
+  const areas = areasQuery.data ?? [];
+  const usuarios = usuariosQuery.data ?? [];
+  const error = (e: unknown, def: string) => showError(normalizeApiError(e).message || def);
+
+  function agregarArea(e: FormEvent) {
+    e.preventDefault();
+    const nombre = nuevaNombre.trim();
+    if (nombre.length < 2) return;
+    crear.mutate(
+      { nombre },
+      {
+        onSuccess: () => {
+          setNuevaNombre("");
+          showSuccess(`Área "${nombre}" creada.`);
+        },
+        onError: (err) => error(err, "No se pudo crear el área.")
+      }
+    );
+  }
+
+  return (
+    <section className="space-y-5 text-[var(--color-on-surface)]">
+      <header className={`${card} p-5`}>
+        <h1 className="font-headline text-2xl font-extrabold sm:text-3xl">Áreas de trabajo</h1>
+        <p className="mt-1 max-w-3xl text-sm text-[var(--color-on-surface-variant)]">
+          Cada área tiene un jefe que ve los partes de su gente y les asigna tareas. Un trabajador pertenece a una sola área. La cabeza (administrador y
+          superintendente) ve todas.
+        </p>
+        <form onSubmit={agregarArea} className="mt-4 flex flex-wrap gap-2">
+          <input
+            value={nuevaNombre}
+            onChange={(e) => setNuevaNombre(e.target.value)}
+            placeholder="Nombre de la nueva área"
+            maxLength={80}
+            className={`${inputTarea} max-w-xs`}
+          />
+          <button
+            type="submit"
+            disabled={crear.isPending || nuevaNombre.trim().length < 2}
+            className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-sm font-bold text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50"
+          >
+            <Plus size={16} /> Agregar área
+          </button>
+        </form>
+      </header>
+
+      {areasQuery.isLoading ? (
+        <p className="p-8 text-center text-sm text-[var(--color-on-surface-variant)]">Cargando...</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {areas.map((a) => (
+            <article key={a.id} className={`${card} p-5 ${a.activo ? "" : "opacity-60"}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-headline text-xl font-bold">{a.nombre}</h2>
+                  <p className="text-xs text-[var(--color-on-surface-variant)]">
+                    {a.miembros.length} {a.miembros.length === 1 ? "trabajador" : "trabajadores"}
+                    {a.activo ? "" : " · Inactiva"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setABorrar(a)}
+                  aria-label={`Eliminar ${a.nombre}`}
+                  className="rounded-lg p-2 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-error)]/12 hover:text-[var(--color-error)]"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+
+              <label className="mt-4 block text-sm">
+                <span className="mb-1 flex items-center gap-1.5 font-semibold">
+                  <Crown size={14} className="text-[var(--color-tertiary)]" /> Jefe de área
+                </span>
+                <select
+                  value={a.jefe?.id ?? ""}
+                  onChange={(e) =>
+                    actualizar.mutate(
+                      { id: a.id, body: { jefeId: e.target.value ? Number(e.target.value) : null } },
+                      {
+                        onSuccess: () => showSuccess("Jefe actualizado."),
+                        onError: (err) => error(err, "No se pudo cambiar el jefe.")
+                      }
+                    )
+                  }
+                  className={inputTarea}
+                >
+                  <option value="">Sin jefe</option>
+                  {usuarios.map((u) => (
+                    <option key={u.id} value={u.id}>{u.nombre}</option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {a.miembros.length === 0 ? (
+                  <span className="text-xs text-[var(--color-on-surface-variant)]">Sin trabajadores todavía.</span>
+                ) : (
+                  a.miembros.map((m) => (
+                    <span
+                      key={m.id}
+                      className={`rounded-full px-2.5 py-1 text-xs ${
+                        a.jefe?.id === m.id ? "bg-[var(--color-tertiary)]/18 font-bold text-[var(--color-tertiary)]" : "bg-[var(--color-surface-container-high)]"
+                      }`}
+                    >
+                      {m.nombre}
+                    </span>
+                  ))
+                )}
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditandoMiembros(a)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-high)] px-3 py-2 text-sm font-semibold hover:border-[var(--color-primary)]"
+                >
+                  <UsersRound size={15} /> Elegir trabajadores
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    actualizar.mutate(
+                      { id: a.id, body: { activo: !a.activo } },
+                      { onError: (err) => error(err, "No se pudo actualizar el área.") }
+                    )
+                  }
+                  className="rounded-lg border border-[var(--color-border-soft)] px-3 py-2 text-sm font-semibold text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)]"
+                >
+                  {a.activo ? "Desactivar" : "Activar"}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {editandoMiembros ? (
+        <MiembrosModal
+          area={editandoMiembros}
+          usuarios={usuarios}
+          nombresAreas={new Map(areas.map((a) => [a.id, a.nombre]))}
+          guardando={miembros.isPending}
+          onClose={() => setEditandoMiembros(null)}
+          onGuardar={(ids) =>
+            miembros.mutate(
+              { id: editandoMiembros.id, userIds: ids },
+              {
+                onSuccess: () => {
+                  setEditandoMiembros(null);
+                  showSuccess("Trabajadores del área actualizados.");
+                },
+                onError: (err) => error(err, "No se pudo guardar.")
+              }
+            )
+          }
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={aBorrar !== null}
+        title="Eliminar área"
+        tone="danger"
+        confirmLabel="Eliminar"
+        isLoading={eliminar.isPending}
+        onCancel={() => setABorrar(null)}
+        onConfirm={() => {
+          if (!aBorrar) return;
+          eliminar.mutate(aBorrar.id, {
+            onSuccess: () => {
+              setABorrar(null);
+              showSuccess("Área eliminada.");
+            },
+            onError: (err) => {
+              setABorrar(null);
+              error(err, "No se pudo eliminar el área.");
+            }
+          });
+        }}
+      >
+        ¿Eliminar el área <strong>{aBorrar?.nombre}</strong>? Solo se puede si no tiene trabajadores; las tareas ya registradas se conservan.
+      </ConfirmDialog>
+    </section>
+  );
+}
+
+function MiembrosModal({
+  area,
+  usuarios,
+  nombresAreas,
+  guardando,
+  onClose,
+  onGuardar
+}: {
+  area: Area;
+  usuarios: Array<{ id: number; nombre: string; role: string; areaId: number | null }>;
+  nombresAreas: Map<number, string>;
+  guardando: boolean;
+  onClose: () => void;
+  onGuardar: (ids: number[]) => void;
+}) {
+  const [seleccion, setSeleccion] = useState<Set<number>>(new Set(area.miembros.map((m) => m.id)));
+  const [busqueda, setBusqueda] = useState("");
+
+  const visibles = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return usuarios.filter((u) => !q || u.nombre.toLowerCase().includes(q));
+  }, [usuarios, busqueda]);
+
+  const alternar = (id: number) =>
+    setSeleccion((prev) => {
+      const sig = new Set(prev);
+      if (sig.has(id)) sig.delete(id);
+      else sig.add(id);
+      return sig;
+    });
+
+  return (
+    <Modal titulo={`Trabajadores de ${area.nombre}`} descripcion="Marca quiénes pertenecen a esta área. Si ya estaban en otra, pasan a esta." onClose={onClose} anchoClassName="max-w-lg">
+      <div className="relative mt-4">
+        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-on-surface-variant)]" />
+        <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar trabajador" className={`${inputTarea} pl-9`} />
+      </div>
+      <ul className="mt-3 max-h-[50vh] divide-y divide-[var(--color-border-soft)] overflow-y-auto rounded-lg border border-[var(--color-border-soft)]">
+        {visibles.map((u) => {
+          const otraArea = u.areaId && u.areaId !== area.id ? nombresAreas.get(u.areaId) : null;
+          return (
+            <li key={u.id}>
+              <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm hover:bg-[var(--color-surface-container)]">
+                <input type="checkbox" checked={seleccion.has(u.id)} onChange={() => alternar(u.id)} className="h-4 w-4 accent-[var(--color-primary)]" />
+                <span className="flex-1">{u.nombre}</span>
+                {otraArea ? <span className="text-xs text-[var(--color-on-surface-variant)]">hoy en {otraArea}</span> : null}
+              </label>
+            </li>
+          );
+        })}
+        {visibles.length === 0 ? <li className="p-4 text-center text-sm text-[var(--color-on-surface-variant)]">Sin resultados</li> : null}
+      </ul>
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <span className="text-xs text-[var(--color-on-surface-variant)]">{seleccion.size} seleccionados</span>
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className="rounded-lg border border-[var(--color-border-soft)] px-4 py-2 text-sm font-semibold hover:bg-[var(--color-surface-container-highest)]">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={guardando}
+            onClick={() => onGuardar([...seleccion])}
+            className="rounded-lg bg-[var(--color-primary)] px-5 py-2 text-sm font-bold text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50"
+          >
+            {guardando ? "Guardando..." : "Guardar"}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

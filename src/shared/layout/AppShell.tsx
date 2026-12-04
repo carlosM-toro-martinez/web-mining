@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { NotificacionesBell } from "@/shared/layout/NotificacionesBell";
 import type { LucideIcon } from "lucide-react";
 import {
-  Bell,
+  ChartColumn,
+  Network,
+  ClipboardPen,
+  UsersRound,
   Boxes,
   CircleUserRound,
   ChevronLeft,
@@ -62,6 +66,7 @@ export function AppShell() {
   const [isPersonalExpanded, setIsPersonalExpanded] = useState(false);
   const [isLogisticaExpanded, setIsLogisticaExpanded] = useState(false);
   const [isCajaChicaExpanded, setIsCajaChicaExpanded] = useState(false);
+  const [isTareasExpanded, setIsTareasExpanded] = useState(true);
   const yearLabel = useMemo(() => new Date().getFullYear(), []);
   const isContador = user?.role === "CONTADOR";
   // Inventario usa permisos dinámicos (Sistema → Roles y permisos)
@@ -73,7 +78,30 @@ export function AppShell() {
   const canSeeAmbientalRoute = isAdmin;
 
   const topNavItems = useMemo(() => {
-    const items: NavItem[] = [{ label: "Dashboard", icon: LayoutDashboard, to: "/" }];
+    const items: NavItem[] = [
+      { label: "Dashboard", icon: LayoutDashboard, to: "/" }
+    ];
+    return items;
+  }, []);
+
+  // Módulo Tareas: todo trabajador accede a lo suyo; Organigrama y Áreas por permiso
+  const tareasNavItems = useMemo(() => {
+    const items: NavItem[] = [
+      { label: "Mi parte del día", icon: ClipboardPen, to: "/tareas" },
+      { label: "Historial y revisión", icon: ClipboardList, to: "/tareas/partes" },
+      { label: "Avance de tareas", icon: ChartColumn, to: "/tareas/avance" }
+    ];
+    if (can("tareas.organigrama", "ver")) {
+      items.push({ label: "Organigrama", icon: Network, to: "/tareas/organigrama" });
+    }
+    if (can("tareas.areas", "gestionar")) {
+      items.push({ label: "Áreas de trabajo", icon: UsersRound, to: "/tareas/areas" });
+    }
+    return items;
+  }, [can]);
+
+  const otherNavItems = useMemo(() => {
+    const items: NavItem[] = [];
     if (canSeeEppRoute) {
       items.push({ label: "EPP", icon: HardHat, to: "/epp" });
     }
@@ -238,6 +266,11 @@ export function AppShell() {
     }
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (location.pathname.startsWith("/tareas")) setIsTareasExpanded(true);
+  }, [location.pathname]);
+
+  const isTareasSectionActive = location.pathname.startsWith("/tareas");
   const isInventorySectionActive = location.pathname.startsWith("/inventario");
   const isPersonalSectionActive = location.pathname.startsWith("/personal");
   const isLogisticaSectionActive = location.pathname.startsWith("/logistica");
@@ -303,6 +336,58 @@ export function AppShell() {
               {isSidebarCollapsed ? null : <span>{item.label}</span>}
             </NavLink>
           ))}
+
+          <>
+            <div
+              className={`mt-2 flex items-center ${
+                isTareasSectionActive
+                  ? "border-l-4 border-[var(--color-primary)] bg-[var(--color-surface-container-high)] text-[var(--color-primary)]"
+                  : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)] hover:text-[var(--color-on-surface)]"
+              }`}
+            >
+              <NavLink
+                to="/tareas"
+                onClick={() => setMobileOpen(false)}
+                className={`flex items-center py-3 text-sm font-semibold transition-all ${
+                  isSidebarCollapsed ? "w-full justify-center px-2" : "flex-1 gap-3 px-4"
+                }`}
+              >
+                <ClipboardPen size={18} />
+                {isSidebarCollapsed ? null : <span>Tareas</span>}
+              </NavLink>
+              {isSidebarCollapsed ? null : (
+                <button
+                  type="button"
+                  onClick={() => setIsTareasExpanded((current) => !current)}
+                  className="px-3 text-[var(--color-on-surface-variant)] transition hover:text-[var(--color-on-surface)]"
+                  aria-label={isTareasExpanded ? "Contraer tareas" : "Expandir tareas"}
+                >
+                  <ChevronDown size={16} className={`transition-transform ${isTareasExpanded ? "rotate-180" : ""}`} />
+                </button>
+              )}
+            </div>
+
+            {isSidebarCollapsed || !isTareasExpanded
+              ? null
+              : tareasNavItems.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === "/tareas"}
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      `ml-5 mr-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                        isActive
+                          ? "bg-[var(--color-surface-container-high)] text-[var(--color-primary)]"
+                          : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)] hover:text-[var(--color-on-surface)]"
+                      }`
+                    }
+                  >
+                    <item.icon size={16} />
+                    <span>{item.label}</span>
+                  </NavLink>
+                ))}
+          </>
 
           {inventoryNavItems.length > 0 ? (
             <>
@@ -565,6 +650,25 @@ export function AppShell() {
                   ))}
             </>
           ) : null}
+          {otherNavItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center py-3 text-sm font-medium transition-all ${
+                  isSidebarCollapsed ? "justify-center px-2" : "gap-3 px-4"
+                } ${
+                  isActive
+                    ? "border-l-4 border-[var(--color-primary)] bg-[var(--color-surface-container-high)] text-[var(--color-primary)]"
+                    : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)] hover:text-[var(--color-on-surface)]"
+                }`
+              }
+            >
+              <item.icon size={18} />
+              {isSidebarCollapsed ? null : <span>{item.label}</span>}
+            </NavLink>
+          ))}
         </nav>
 
         <div
@@ -655,10 +759,7 @@ export function AppShell() {
           <button className="p-2 text-[var(--color-on-surface-variant)] transition-colors hover:text-[var(--color-primary)]">
             <RefreshCw size={18} />
           </button>
-          <button className="relative p-2 text-[var(--color-on-surface-variant)] transition-colors hover:text-[var(--color-primary)]">
-            <Bell size={18} />
-            <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[var(--color-tertiary)]" />
-          </button>
+          <NotificacionesBell />
           <div className="mx-1 hidden h-6 w-px bg-[var(--color-border-soft)] sm:block" />
           <button
             type="button"

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Manual 2 · Jefe de área y responsables · Minera Marte</title>
+<style>
+@page { size: A4; margin: 16mm 14mm 18mm; }
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", Arial, sans-serif; color: #1f2937; line-height: 1.55; font-size: 13.5px; max-width: 900px; margin: 0 auto; padding: 24px; }
+h2 { font-size: 21px; margin: 30px 0 10px; padding-bottom: 6px; border-bottom: 3px solid #0f7a55; color: #0f3d2e; break-after: avoid; }
+h3 { font-size: 16px; margin: 20px 0 6px; color: #115e43; break-after: avoid; }
+p, li { margin: 6px 0; }
+figure { margin: 12px 0; break-inside: avoid; text-align: center; }
+figure img { max-width: 100%; max-height: 175mm; width: auto; height: auto; border: 1px solid #d1d5db; border-radius: 6px; }
+figcaption { font-size: 12px; color: #6b7280; font-style: italic; margin-top: 3px; }
+.portada { height: 250mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; break-after: page; }
+.portada .marca { font-size: 15px; letter-spacing: 3px; color: #0f7a55; font-weight: 700; text-transform: uppercase; }
+.portada h1 { font-size: 34px; margin: 14px 0 6px; color: #0f3d2e; }
+.portada .quien { font-size: 20px; color: #0f7a55; font-weight: 700; }
+.portada .para { margin-top: 26px; max-width: 520px; color: #4b5563; font-size: 15px; }
+.portada .autor { margin-top: 60px; font-size: 15px; color: #374151; }
+.portada .autor b { display: block; font-size: 18px; color: #0f3d2e; margin-top: 2px; }
+.portada .ver { margin-top: 18px; color: #6b7280; }
+.nota, .aviso { padding: 9px 13px; border-radius: 6px; margin: 10px 0; break-inside: avoid; }
+.nota { background: #ecfdf5; border-left: 4px solid #10b981; }
+.aviso { background: #fffbeb; border-left: 4px solid #f59e0b; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; break-inside: avoid; }
+th, td { border: 1px solid #d1d5db; padding: 6px 9px; text-align: left; vertical-align: top; }
+th { background: #f0fdf4; }
+code { background: #f3f4f6; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+ol.toc { columns: 2; column-gap: 30px; } .toc li { margin: 3px 0; break-inside: avoid; }
+ol.pasos { list-style: none; padding-left: 0; counter-reset: paso; }
+ol.pasos li { counter-increment: paso; padding-left: 34px; position: relative; break-inside: avoid; }
+ol.pasos li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: #0f7a55; color: #fff; text-align: center; font-weight: 700; font-size: 13px; line-height: 24px; }
+</style></head><body>
+<div class="portada">
+  <div class="marca">Minera Marte · Sistema minero integral</div>
+  <h1>Manual de usuario</h1>
+  <div class="quien">Manual 2 · Jefe de área y responsables</div>
+  <div class="para">Para quien llena su propio parte diario y además revisa los partes de las personas que tiene a cargo.</div>
+  <div class="autor">Elaborado por<b>Ing. Carlos Mario Toro Martinez</b></div>
+  <div class="ver">Módulo Tareas y Parte diario · Diciembre de 2026</div>
+</div>
+<h2 style="margin-top:0">Contenido</h2>
+<ol class="toc">
+<li>Tu doble función</li>
+<li>Quién es tu equipo</li>
+<li>Ver el parte de alguien de tu equipo (solo lectura)</li>
+<li>Tu bandeja: Historial y revisión</li>
+<li>Revisar: aprobar o devolver</li>
+<li>La campanita</li>
+<li>Asignar tareas a tu equipo</li>
+<li>Avance de tu equipo</li>
+<li>Rutina diaria sugerida</li>
+<li>Preguntas frecuentes</li>
+</ol>
+<h2>1. Tu doble función</h2>
+
+<p>Si tienes personas a tu cargo en el organigrama (jefe de área, subjefe, supervisor…), en este módulo haces <b>dos cosas distintas</b>:</p>
+<table>
+  <tr><th>Tu propio parte</th><th>El parte de tu equipo</th></tr>
+  <tr><td>Lo llenas como cualquier trabajador: tareas, horas, avance, sugerencias, y lo entregas. Está explicado en el <b>Manual 1 · Trabajador</b>.</td>
+      <td>Solo lo <b>lees y revisas</b>: lo apruebas o lo devuelves con un mensaje. <u>No se edita</u>. Además puedes asignar tareas y ver el avance de tu gente.</td></tr>
+</table>
+<p>Todo el módulo está en el menú lateral, en la opción <b>Tareas</b>, que se despliega con: <b>Mi parte del día</b>, <b>Historial y revisión</b> y <b>Avance de tareas</b>.</p>
+<div class="nota"><b>Regla de oro:</b> ves y revisas únicamente a <b>las personas que están debajo de ti</b> en el organigrama, a cualquier nivel
+(las de tus subjefes también). Una persona puede tener <b>dos o más jefes</b>; todos ellos la ven y pueden revisar su parte.</div>
+<h2>2. Quién es tu equipo</h2>
+
+<ul>
+  <li>El organigrama lo arma el administrador: tú ves a quienes <b>cuelgan de ti</b> directa o indirectamente.</li>
+  <li>Si una persona no tiene jefe elegido a mano, su jefe es el <b>jefe de su área</b>.</li>
+  <li>Las personas con rol <i>Trabajador</i> genérico no se incluyen en el organigrama.</li>
+  <li>Si crees que falta alguien en tu equipo, pide al administrador que lo ubique bajo tu cargo.</li>
+</ul>
+<h2>3. Ver el parte de alguien de tu equipo (solo lectura)</h2>
+
+<p>En <b>Tareas → Mi parte del día</b> aparece el selector <b>Trabajador</b> con las personas a tu cargo. Elige una (y el día) para ver su parte.</p>
+<figure><img src="img/j01-mi-parte-y-selector-de-trabajador.png" alt="Tu parte del día con el selector «Trabajador» de tu equipo."><figcaption>Figura 1. Tu parte del día con el selector «Trabajador» de tu equipo.</figcaption></figure>
+<figure><img src="img/j02-parte-de-un-subordinado.png" alt="El parte de una persona de tu equipo: modo solo lectura."><figcaption>Figura 2. El parte de una persona de tu equipo: modo solo lectura.</figcaption></figure>
+<p>El parte se muestra como un conjunto de datos fácil de leer; <u>no hay casillas editables</u>:</p>
+<figure><img src="img/j03-actividades-declaradas-solo-lectura.png" alt="Actividades declaradas: horario, tarea, qué hizo, avance y estado."><figcaption>Figura 3. Actividades declaradas: horario, tarea, qué hizo, avance y estado.</figcaption></figure>
+<ul>
+  <li><b>Horario:</b> de qué hora a qué hora trabajó y cuánto tiempo.</li>
+  <li><b>Tarea / Qué hizo:</b> la tarea y lo que escribió de ella ese día.</li>
+  <li><b>Avance:</b> el porcentaje y cuánto era antes («Antes: 70 %»).</li>
+  <li><b>Estado</b> de la tarea, y abajo sus <b>sugerencias, observaciones y nota</b>.</li>
+</ul>
+<p>Si algo debe corregirse, no lo cambias tú: lo <b>devuelves con un mensaje</b> y la persona lo corrige.</p>
+<h2>4. Tu bandeja: Historial y revisión</h2>
+
+<p><b>Tareas → Historial y revisión</b> reúne los partes de tu equipo en una tabla. Tiene dos pestañas: <b>De mi equipo</b> y <b>Mis partes</b>.</p>
+<figure><img src="img/j08-historial-y-revision-equipo.png" alt="Partes del equipo: estado, tareas, avance, último mensaje y acción."><figcaption>Figura 4. Partes del equipo: estado, tareas, avance, último mensaje y acción.</figcaption></figure>
+<ul>
+  <li><b>Contadores</b> (Por revisar, Devueltos, Revisados, Sin entregar): al pulsar uno, la tabla se filtra; vuelve a pulsarlo para quitar el filtro.</li>
+  <li><b>Periodo:</b> esta semana, este mes, mes anterior o últimos 3 meses.</li>
+  <li><b>Persona</b> y <b>Buscar</b> por nombre.</li>
+  <li>Las filas «Por revisar» tienen el botón naranja <b>Revisar</b>; pulsa cualquier fila para abrir ese parte.</li>
+</ul>
+<figure><img src="img/j09-bandeja-por-revisar.png" alt="Filtrada por «Por revisar»: tu bandeja de trabajo."><figcaption>Figura 5. Filtrada por «Por revisar»: tu bandeja de trabajo.</figcaption></figure>
+<h2>5. Revisar: aprobar o devolver</h2>
+
+<p>Al abrir un parte entregado, abajo está el cuadro <b>Entrega y revisión</b>, con la conversación y dos botones:</p>
+<figure><img src="img/j04-panel-de-revision.png" alt="Panel de revisión: mensajes y los botones Devolver para corregir / Aprobar parte."><figcaption>Figura 6. Panel de revisión: mensajes y los botones Devolver para corregir / Aprobar parte.</figcaption></figure>
+<h3>Aprobar</h3>
+<ol class="pasos">
+  <li>Lee el parte completo.</li>
+  <li>Pulsa <b>Aprobar parte</b>; puedes dejar un comentario opcional.</li>
+  <li>El parte queda <i>Revisado</i>, con tu nombre, y la persona recibe un aviso.</li>
+</ol>
+<figure><img src="img/j10-aprobar-parte.png" alt="Ventana para aprobar, con comentario opcional."><figcaption>Figura 7. Ventana para aprobar, con comentario opcional.</figcaption></figure>
+<figure><img src="img/j11-parte-aprobado.png" alt="Parte aprobado: quién lo revisó y cuándo."><figcaption>Figura 8. Parte aprobado: quién lo revisó y cuándo.</figcaption></figure>
+<h3>Devolver para corregir</h3>
+<ol class="pasos">
+  <li>Pulsa <b>Devolver para corregir</b>.</li>
+  <li>Escribe <b>qué debe corregir</b> (es obligatorio).</li>
+  <li>Pulsa <b>Devolver parte</b>: el parte vuelve a borrador y la persona recibe un aviso con tu mensaje.</li>
+</ol>
+<figure><img src="img/j05-devolver-con-motivo.png" alt="Devolver: el motivo es obligatorio."><figcaption>Figura 9. Devolver: el motivo es obligatorio.</figcaption></figure>
+<figure><img src="img/j06-parte-devuelto.png" alt="El parte queda devuelto con tu mensaje, esperando que la persona lo corrija y lo vuelva a entregar."><figcaption>Figura 10. El parte queda devuelto con tu mensaje, esperando que la persona lo corrija y lo vuelva a entregar.</figcaption></figure>
+<div class="nota">Revisa <b>cualquiera de los superiores</b> de la persona, no solo su jefe directo. También puedes escribir mensajes sueltos en el parte (sin aprobar ni devolver) y la persona los recibe en su campanita.</div>
+<div class="aviso">Un parte <b>revisado</b> ya no se modifica, salvo que lo devuelvan.</div>
+<h2>6. La campanita</h2>
+
+<p>Recibes un aviso cuando alguien de tu equipo <b>entrega su parte</b>, cuando <b>responde</b> a un mensaje tuyo o cuando te <b>asignan</b> una tarea. Al pulsar el aviso se abre el parte.</p>
+<figure><img src="img/j07-campanita-parte-entregado.png" alt="Aviso: una persona de tu equipo entregó su parte."><figcaption>Figura 11. Aviso: una persona de tu equipo entregó su parte.</figcaption></figure>
+<p>Si al iniciar sesión tienes avisos sin leer, suena una campanita de dos tonos (se puede silenciar con el icono del parlante del panel).</p>
+<h2>7. Asignar tareas a tu equipo</h2>
+
+<ol class="pasos">
+  <li>En <b>Mi parte del día</b>, elige a la persona en el selector <b>Trabajador</b>.</li>
+  <li>Pulsa <b>Asignarle una tarea</b>.</li>
+  <li>Escribe el título (lo único obligatorio), y opcionalmente descripción, prioridad, fecha de inicio y fecha límite (para tareas de varios días).</li>
+  <li>Guarda: la persona recibe un aviso y la tarea aparece en su parte, con «Asignada por …».</li>
+</ol>
+<p>La persona solo puede reportar horas y avance de esa tarea; tú no puedes llenar sus horas: eso lo declara ella.</p>
+<h2>8. Avance de tu equipo</h2>
+
+<p><b>Tareas → Avance de tareas</b> muestra el tablero de tu equipo: indicadores, distribución por estado y prioridad, evolución diaria y una tabla por persona con tareas asignadas, completadas, % de avance y partes entregados.</p>
+<figure><img src="img/j12-avance-del-equipo.png" alt="Tablero de avance de tu equipo."><figcaption>Figura 12. Tablero de avance de tu equipo.</figcaption></figure>
+<ul>
+  <li><b>Periodos:</b> Hoy, Esta semana, Este mes, Mes anterior u Otro período (rango a medida).</li>
+  <li><b>Exportar:</b> botones <b>PDF</b> y <b>Excel</b> descargan el informe del periodo.</li>
+</ul>
+<h2>9. Rutina diaria sugerida</h2>
+
+<ol class="pasos">
+  <li>Al iniciar, revisa la campanita (y su sonido te recuerda los avisos pendientes).</li>
+  <li>Entra a <b>Historial y revisión → De mi equipo</b> y pulsa el contador <b>Por revisar</b>.</li>
+  <li>Abre cada parte, léelo y <b>apruébalo</b> o <b>devuélvelo con un motivo claro</b>.</li>
+  <li>Revisa <b>Sin entregar</b> para recordar a quienes olvidaron entregar.</li>
+  <li>Completa tu propio parte y entrégalo.</li>
+  <li>Una vez a la semana, revisa el <b>Avance de tareas</b> de tu equipo.</li>
+</ol>
+<h2>10. Preguntas frecuentes</h2>
+
+<table>
+  <tr><th>Situación</th><th>Qué hacer</th></tr>
+  <tr><td>¿Puedo corregir yo las horas de mi subordinado?</td><td>No. El parte lo llena su dueño; devuélvelo con un mensaje indicando qué corregir.</td></tr>
+  <tr><td>No veo a una persona en mi selector.</td><td>No está a tu cargo en el organigrama (o tiene rol Trabajador genérico). Pide al administrador que la ubique.</td></tr>
+  <tr><td>Una persona tiene dos jefes, ¿quién la revisa?</td><td>Cualquiera de los dos (y los superiores de ellos). Lo que uno decide se ve para todos en la conversación del parte.</td></tr>
+  <tr><td>¿Quién revisa mi parte?</td><td>Tus superiores en el organigrama. Se indica arriba del cuadro «Entrega y revisión».</td></tr>
+  <tr><td>Devolví un parte por error.</td><td>Escribe un mensaje en el parte aclarándolo; la persona lo vuelve a entregar y lo apruebas.</td></tr>
+  <tr><td>No me aparece el menú Organigrama ni Áreas.</td><td>Son para administración; tú no los necesitas para revisar a tu equipo.</td></tr>
+</table>
+<p style="margin-top:34px;color:#6b7280;text-align:center">— Fin del manual —<br>Elaborado por Ing. Carlos Mario Toro Martinez</p>
+</body></html>
