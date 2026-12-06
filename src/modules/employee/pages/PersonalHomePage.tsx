@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Fingerprint, UsersRound, Clock3, CalendarDays, UserCog, FileBarChart2 } from "lucide-react";
+import { Fingerprint, UsersRound, Clock3, CalendarDays, UserCog, FileBarChart2, Timer } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import { BiometricStatusBadge } from "@/modules/employee/components/BiometricStatusBadge";
 
@@ -38,6 +38,13 @@ const cards = [
     to: "/personal/ausencias",
     icon: Clock3,
     recurso: "personal.ausencias"
+  },
+  {
+    title: "Sobretiempos",
+    description: "Horas extra de uno o varios trabajadores; se ven en el Rayador de mitas.",
+    to: "/personal/sobretiempos",
+    icon: Timer,
+    recurso: "personal.sobretiempos"
   },
   {
     title: "Reporte de asistencia",

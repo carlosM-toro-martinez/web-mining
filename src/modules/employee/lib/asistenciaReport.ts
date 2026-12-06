@@ -8,6 +8,8 @@ export interface ReportDay {
   programado?: { entrada?: string | null; salida?: string | null } | null;
   real?: { entrada?: string | null; salida?: string | null } | null;
   salidaEstimada?: string | null;
+  // Horas extra registradas ese día (en cualquier día, también no laborable)
+  sobretiempo?: { normal: number; nocturno: number } | null;
 }
 
 export interface ReportEmployee {
@@ -70,6 +72,18 @@ export function formatMinutos(total: number): string {
 }
 
 // "2026-10-05" -> "05/10/2026"
+// 2.5 -> "2,5"; 2 -> "2"; 1.75 -> "1,75"
+export function formatHoras(value: number): string {
+  return String(Math.round(value * 100) / 100).replace(".", ",");
+}
+
+// "2026-12-06" -> "domingo"
+export function nombreDiaLargo(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  return ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"][new Date(y, m - 1, d).getDay()] ?? "";
+}
+
 export function formatFechaCorta(iso: string): string {
   const [y, m, d] = iso.split("-");
   return y && m && d ? `${d}/${m}/${y}` : iso;

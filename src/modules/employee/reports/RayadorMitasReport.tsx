@@ -5,6 +5,7 @@ import { useToast } from "@/shared/ui/toast/ToastProvider";
 import {
   formatDateInputValue,
   formatFechaCorta,
+  formatHoras,
   type ReportData,
   type ReportDay,
   type ReportEmployee
@@ -26,7 +27,8 @@ const MARK_CLASS: Record<string, string> = {
   F: "bg-rose-500/20 font-bold text-rose-600",
   VAC: "bg-sky-500/15 text-sky-600",
   LIC: "bg-sky-500/15 text-sky-600",
-  D: "bg-yellow-400/30 font-bold"
+  D: "bg-yellow-400/30 font-bold",
+  "+h": "bg-amber-500/15 font-bold text-amber-700"
 };
 
 const LEYENDA: Array<{ mark: string; texto: string }> = [
@@ -34,7 +36,8 @@ const LEYENDA: Array<{ mark: string; texto: string }> = [
   { mark: "F", texto: "Falta o abandono" },
   { mark: "VAC", texto: "Vacación" },
   { mark: "LIC", texto: "Permiso, enfermedad o feriado" },
-  { mark: "D", texto: "Descanso / domingo" }
+  { mark: "D", texto: "Descanso / domingo" },
+  { mark: "+h", texto: "Horas extra del día" }
 ];
 
 interface FilaVista {
@@ -53,6 +56,10 @@ function tooltipDia(fecha: string, mark: string, day: ReportDay | undefined) {
     if (day.real?.entrada) partes.push(`entrada ${day.real.entrada}`);
     if (day.programado?.entrada) partes.push(`horario ${day.programado.entrada}`);
     if (day.minutosRetraso > 0) partes.push(`retraso ${day.minutosRetraso} min`);
+  }
+  if (day?.sobretiempo) {
+    if (day.sobretiempo.normal > 0) partes.push(`sobretiempo ${formatHoras(day.sobretiempo.normal)} h`);
+    if (day.sobretiempo.nocturno > 0) partes.push(`nocturno ${formatHoras(day.sobretiempo.nocturno)} h`);
   }
   if (!mark) partes.push("sin marca en el rayador");
   return partes.join(" · ");
@@ -161,7 +168,7 @@ export function RayadorMitasReport({ entries: todos, isLoading, isError, desde, 
 
       function createEmployeeRows(sectionEntries: ReportEmployee[]) {
         return sectionEntries.flatMap((entry, index) => {
-          const { marks, presentDays, domingoDays, vacationDays, licenseDays, absenceDays } =
+          const { marks, presentDays, domingoDays, vacationDays, licenseDays, absenceDays, sobreDias, sobreHoras, nocturnoHoras } =
             calcularRayadorEmpleado(entry, fromDate, daysCount, hoy);
 
           const rowMain = createBlankRayadorRow(totalCols);
@@ -174,7 +181,13 @@ export function RayadorMitasReport({ entries: todos, isLoading, isError, desde, 
           marks.forEach((mark, markIndex) => {
             rowMarks[dayStartCol + markIndex] = mark;
           });
+          // Fila del medio: horas extra de cada día
+          sobreDias.forEach((horas, dayIndex) => {
+            rowSalary[dayStartCol + dayIndex] = horas || "";
+          });
           rowMain[summaryStartCol] = presentDays || "";
+          rowMain[summaryStartCol + 1] = sobreHoras || "";
+          rowMain[summaryStartCol + 2] = nocturnoHoras || "";
           rowMain[summaryStartCol + 4] = domingoDays || "";
           rowMain[summaryStartCol + 5] = vacationDays || "";
           rowMain[summaryStartCol + 6] = licenseDays || "";
@@ -416,7 +429,7 @@ export function RayadorMitasReport({ entries: todos, isLoading, isError, desde, 
           <h2 className="text-sm font-bold uppercase tracking-widest text-[var(--color-on-surface-variant)]">{titulo}</h2>
           <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">
             Una marca por día: asistió o no (el retraso no se marca aquí). Pasa el cursor sobre una marca para ver el
-            detalle de ese día. Los días futuros sin marcas quedan vacíos.
+            detalle de ese día. Los días futuros sin marcas quedan vacíos. Sobr. y Noct. suman las horas extra registradas en Personal › Sobretiempos (también se ven bajo cada día).
             {excluidos > 0 ? ` No incluye a ${excluidos} trabajador(es) con contrato.` : ""}
           </p>
         </div>
@@ -477,7 +490,7 @@ export function RayadorMitasReport({ entries: todos, isLoading, isError, desde, 
                             {dia.numero}
                           </th>
                         ))}
-                        {["Ord.", "Dom.", "Vac.", "LIC", "Fall.", "TOT."].map((label) => (
+                        {["Ord.", "Sobr.", "Noct.", "Dom.", "Vac.", "LIC", "Fall.", "TOT."].map((label) => (
                           <th key={label} rowSpan={2} className={`${thClass} min-w-[36px] border-l border-[var(--color-border-soft)]`}>
                             {label}
                           </th>
@@ -502,6 +515,7 @@ export function RayadorMitasReport({ entries: todos, isLoading, isError, desde, 
                           <td className="px-1 py-1.5 text-[11px]">{entry.empleado.cargo ?? ""}</td>
                           {fila.marks.map((mark, i) => {
                             const fecha = cabeceraDias[i]?.fecha ?? "";
+                            const extra = fila.sobreDias[i] ?? 0;
                             return (
                               <td
                                 key={fecha || i}
@@ -509,15 +523,16 @@ export function RayadorMitasReport({ entries: todos, isLoading, isError, desde, 
                                 className={`px-0 py-1.5 text-center font-mono text-[10px] ${MARK_CLASS[mark] ?? ""}`}
                               >
                                 {mark}
+                                {extra > 0 ? <span className="block text-[8px] font-bold leading-none text-amber-700">+{formatHoras(extra)}</span> : null}
                               </td>
                             );
                           })}
-                          {[fila.presentDays, fila.domingoDays, fila.vacationDays, fila.licenseDays, fila.absenceDays, total].map((value, i) => (
+                          {[fila.presentDays, fila.sobreHoras, fila.nocturnoHoras, fila.domingoDays, fila.vacationDays, fila.licenseDays, fila.absenceDays, total].map((value, i) => (
                             <td
                               key={i}
-                              className={`border-l border-[var(--color-border-soft)] px-1 py-1.5 text-center font-mono text-[11px] ${i === 5 ? "font-bold" : ""} ${i === 4 && value > 0 ? "font-bold text-rose-600" : ""}`}
+                              className={`border-l border-[var(--color-border-soft)] px-1 py-1.5 text-center font-mono text-[11px] ${i === 7 ? "font-bold" : ""} ${i === 6 && value > 0 ? "font-bold text-rose-600" : ""}`}
                             >
-                              {value || ""}
+                              {value ? (i === 1 || i === 2 ? formatHoras(value) : value) : ""}
                             </td>
                           ))}
                         </tr>

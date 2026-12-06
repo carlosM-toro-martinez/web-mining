@@ -49,6 +49,7 @@ import { PersonalBiometricoPage } from "@/modules/employee/pages/PersonalBiometr
 import { PersonalSchedulesPage } from "@/modules/employee/pages/PersonalSchedulesPage";
 import { PersonalAssignmentsPage } from "@/modules/employee/pages/PersonalAssignmentsPage";
 import { PersonalAbsencesPage } from "@/modules/employee/pages/PersonalAbsencesPage";
+import { PersonalSobretiemposPage } from "@/modules/employee/pages/PersonalSobretiemposPage";
 import { PersonalAsistenciaReportesPage } from "@/modules/employee/pages/PersonalAsistenciaReportesPage";
 import { ProtectedRoute } from "@/app/router/guards/ProtectedRoute";
 import { PublicOnlyRoute } from "@/app/router/guards/PublicOnlyRoute";
@@ -100,6 +101,9 @@ export function AppRouter() {
             </Route>
             <Route element={<PermisoRoute recurso="personal.ausencias" />}>
               <Route path="/personal/ausencias" element={<PersonalAbsencesPage />} />
+            </Route>
+            <Route element={<PermisoRoute recurso="personal.sobretiempos" />}>
+              <Route path="/personal/sobretiempos" element={<PersonalSobretiemposPage />} />
             </Route>
           </Route>
           <Route element={<PermisoRoute recurso="sistema.roles" />}>

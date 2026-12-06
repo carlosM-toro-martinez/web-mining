@@ -93,6 +93,10 @@ export interface RayadorFila {
   vacationDays: number;
   licenseDays: number;
   absenceDays: number;
+  // Horas extra registradas (Personal › Sobretiempos): por día (normales + nocturnas), y totales por columna
+  sobreDias: number[];
+  sobreHoras: number;
+  nocturnoHoras: number;
 }
 
 // Rango del rayador: máximo 31 días contados desde "desde" (una hoja = un mes).
@@ -126,6 +130,9 @@ export function calcularRayadorEmpleado(
   let vacationDays = 0;
   let licenseDays = 0;
   let absenceDays = 0;
+  const sobreDias = Array.from({ length: daysCount }, () => 0);
+  let sobreHoras = 0;
+  let nocturnoHoras = 0;
   // Días futuros que se dejan vacíos a propósito (ver más abajo): la regla de
   // "domingo sin marca = D" tampoco debe rellenarlos.
   const futuros = new Set<number>();
@@ -135,6 +142,12 @@ export function calcularRayadorEmpleado(
     const current = new Date(`${day.fecha}T00:00:00`);
     const position = Math.floor((current.getTime() - fromDate.getTime()) / (1000 * 60 * 60 * 24));
     if (position < 0 || position >= daysCount) continue;
+    // Las horas extra cuentan siempre, también en domingos, feriados y días no laborables
+    if (day.sobretiempo) {
+      sobreDias[position] = (sobreDias[position] ?? 0) + day.sobretiempo.normal + day.sobretiempo.nocturno;
+      sobreHoras += day.sobretiempo.normal;
+      nocturnoHoras += day.sobretiempo.nocturno;
+    }
     const status = day.estado.toUpperCase();
     if (hasAttendanceMark(day)) {
       marks[position] = "1";
@@ -171,5 +184,11 @@ export function calcularRayadorEmpleado(
     }
   }
 
-  return { marks, presentDays, domingoDays, vacationDays, licenseDays, absenceDays };
+  const redondear = (n: number) => Math.round(n * 100) / 100;
+  return {
+    marks, presentDays, domingoDays, vacationDays, licenseDays, absenceDays,
+    sobreDias: sobreDias.map(redondear),
+    sobreHoras: redondear(sobreHoras),
+    nocturnoHoras: redondear(nocturnoHoras)
+  };
 }

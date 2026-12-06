@@ -39,7 +39,8 @@ import {
   Moon,
   Scale,
   ShieldCheck,
-  Sun
+  Sun,
+  Timer
 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
@@ -146,6 +147,7 @@ export function AppShell() {
       { label: "Horarios", icon: CalendarClock, to: "/personal/horarios", recurso: "personal.horarios" },
       { label: "Asignaciones", icon: ClipboardList, to: "/personal/asignaciones", recurso: "personal.asignaciones" },
       { label: "Ausencias", icon: RefreshCw, to: "/personal/ausencias", recurso: "personal.ausencias" },
+      { label: "Sobretiempos", icon: Timer, to: "/personal/sobretiempos", recurso: "personal.sobretiempos" },
       { label: "Reporte de asistencia", icon: FileBarChart2, to: "/personal/reporte", recurso: "personal.asistencia" }
     ];
     return items.filter((item) => can(item.recurso, "ver")) as NavItem[];
