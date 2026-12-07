@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Download, Plus, Search, Wallet } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
+import { EMPRESAS, empresaDe } from "@/features/solicitudesPago/lib/empresas";
 import { useResumenSolicitudesQuery, useSolicitudesQuery } from "@/features/solicitudesPago/hooks/useSolicitudesPago";
 import { exportarSolicitudesExcel, exportarSolicitudesPdf } from "@/features/solicitudesPago/lib/exportFormulario";
 import { VistaPreviaPdfModal, fuenteFormularios, type FuenteVistaPrevia } from "@/features/solicitudesPago/ui/VistaPreviaFormularioModal";
@@ -33,6 +34,7 @@ export function SolicitudesPagoPage() {
   const inicial = params.get("anio") && params.get("mes")
     ? rangoMes(Number(params.get("anio")), Number(params.get("mes")))
     : { desde: `${ahora.getFullYear()}-01-01`, hasta: `${ahora.getFullYear()}-12-31` };
+  const [empresa, setEmpresa] = useState(() => empresaDe(params.get("empresa")));
   const [desde, setDesde] = useState(inicial.desde);
   const [hasta, setHasta] = useState(inicial.hasta);
   const rangoValido = Boolean(desde) && Boolean(hasta) && desde <= hasta;
@@ -55,8 +57,8 @@ export function SolicitudesPagoPage() {
   const [formulario, setFormulario] = useState<{ abierto: boolean; solicitud: SolicitudPago | null }>({ abierto: false, solicitud: null });
 
   // El listado del mes se trae completo; los atajos y la búsqueda filtran en pantalla
-  const lista = useSolicitudesQuery({ desde, hasta, sinPaginar: true }, rangoValido);
-  const resumen = useResumenSolicitudesQuery({ desde, hasta });
+  const lista = useSolicitudesQuery({ empresa, desde, hasta, sinPaginar: true }, rangoValido);
+  const resumen = useResumenSolicitudesQuery({ empresa, desde, hasta });
   const todas = lista.data?.data ?? [];
 
   const visibles = useMemo(() => {
@@ -123,6 +125,24 @@ export function SolicitudesPagoPage() {
           ) : null}
         </div>
       </header>
+
+      <div className="inline-flex overflow-hidden rounded-lg border border-[var(--color-outline-variant)]" role="group" aria-label="Empresa">
+        {EMPRESAS.map((e) => (
+          <button
+            key={e}
+            type="button"
+            aria-pressed={empresa === e}
+            onClick={() => { setEmpresa(e); setAtajo("TODAS"); setDetalleId(null); }}
+            className={`px-5 py-2 text-sm font-bold transition ${
+              empresa === e
+                ? "bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)]"
+            }`}
+          >
+            {e}
+          </button>
+        ))}
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
@@ -285,6 +305,7 @@ export function SolicitudesPagoPage() {
       />
       <SolicitudFormModal
         isOpen={formulario.abierto}
+        empresa={empresa}
         solicitud={formulario.solicitud}
         anio={anio}
         mes={mes}

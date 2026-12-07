@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx-js-style";
 import { jsPDF } from "jspdf";
+import logoEmusa from "@/features/solicitudesPago/assets/logo-emusa.png?inline";
 import {
   anchoEnPuntos,
   construirFormulario,
@@ -9,9 +10,12 @@ import {
 } from "@/features/solicitudesPago/lib/formularioLayout";
 import type { SolicitudPago } from "@/features/solicitudesPago/model/solicitudesPago.schema";
 
+// MARTE conserva los nombres de archivo de siempre
+const sufijoEmpresa = (solicitud: SolicitudPago) => (solicitud.empresa === "EMUSA" ? "EMUSA-" : "");
+
 function nombreArchivo(solicitud: SolicitudPago, extension: string) {
   const mes = String(solicitud.mes).padStart(2, "0");
-  return `Solicitud-de-pago-${solicitud.anio}-${mes}-N${solicitud.numero}.${extension}`;
+  return `Solicitud-de-pago-${sufijoEmpresa(solicitud)}${solicitud.anio}-${mes}-N${solicitud.numero}.${extension}`;
 }
 
 // ── Excel ────────────────────────────────────────────────────────────────────
@@ -115,7 +119,7 @@ export function exportarSolicitudesExcel(solicitudes: SolicitudPago[], archivo?:
     archivo ??
     (solicitudes.length === 1
       ? nombreArchivo(mes, "xlsx")
-      : `Solicitudes-de-pago-${mes.anio}-${String(mes.mes).padStart(2, "0")}.xlsx`);
+      : `Solicitudes-de-pago-${sufijoEmpresa(mes)}${mes.anio}-${String(mes.mes).padStart(2, "0")}.xlsx`);
   XLSX.writeFile(libro, nombre);
 }
 
@@ -231,8 +235,14 @@ function dibujarFormularioPdf(doc: jsPDF, layout: FormularioLayout) {
   }
 
   // 2) Logo (imagen)
-  const logo = crearLogo(xs[4]!, ys[3]!, layout.altos);
-  if (logo) doc.addImage(logo, "PNG", X(0), Y(0), xs[4]! * escala, ys[3]! * escala);
+  const logo = layout.empresa === "EMUSA" ? logoEmusa : crearLogo(xs[4]!, ys[3]!, layout.altos);
+  if (logo && layout.empresa === "EMUSA") {
+    // Imagen original (382×150): se ajusta sin deformarla
+    const alto = Math.min(ys[3]!, (xs[4]! * 150) / 382);
+    doc.addImage(logo, "PNG", X(0), Y(0), ((alto * 382) / 150) * escala, alto * escala);
+  } else if (logo) {
+    doc.addImage(logo, "PNG", X(0), Y(0), xs[4]! * escala, ys[3]! * escala);
+  }
 
   // 3) Textos
   for (const celda of layout.celdas) {
@@ -327,6 +337,6 @@ export function exportarSolicitudesPdf(solicitudes: SolicitudPago[], archivo?: s
     archivo ??
       (solicitudes.length === 1
         ? nombreArchivo(primera, "pdf")
-        : `Solicitudes-de-pago-${primera.anio}-${String(primera.mes).padStart(2, "0")}.pdf`)
+        : `Solicitudes-de-pago-${sufijoEmpresa(primera)}${primera.anio}-${String(primera.mes).padStart(2, "0")}.pdf`)
   );
 }

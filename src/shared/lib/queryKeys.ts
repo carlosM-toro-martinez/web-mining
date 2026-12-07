@@ -87,7 +87,7 @@ export const queryKeys = {
     list: (params: unknown) => [...queryKeys.solicitudesPago.all, "list", params] as const,
     detail: (id: string) => [...queryKeys.solicitudesPago.all, "detail", id] as const,
     resumen: (params: unknown) => [...queryKeys.solicitudesPago.all, "resumen", params] as const,
-    defaults: (anio: number, mes: number) => [...queryKeys.solicitudesPago.all, "defaults", anio, mes] as const,
+    defaults: (anio: number, mes: number, empresa: string) => [...queryKeys.solicitudesPago.all, "defaults", empresa, anio, mes] as const,
     beneficiarios: (search: string) => [...queryKeys.solicitudesPago.all, "beneficiarios", search] as const
   },
   proveedores: {

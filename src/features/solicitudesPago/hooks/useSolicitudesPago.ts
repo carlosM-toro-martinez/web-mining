@@ -42,7 +42,7 @@ export function useSolicitudQuery(id: string | null) {
   });
 }
 
-export function useResumenSolicitudesQuery(params: Pick<SolicitudesQuery, "anio" | "mes" | "desde" | "hasta">) {
+export function useResumenSolicitudesQuery(params: Pick<SolicitudesQuery, "empresa" | "anio" | "mes" | "desde" | "hasta">) {
   return useQuery({
     queryKey: queryKeys.solicitudesPago.resumen(params),
     queryFn: () => getResumenSolicitudes(params),
@@ -50,10 +50,10 @@ export function useResumenSolicitudesQuery(params: Pick<SolicitudesQuery, "anio"
   });
 }
 
-export function useDefaultsSolicitudQuery(anio: number, mes: number, enabled = true) {
+export function useDefaultsSolicitudQuery(anio: number, mes: number, empresa: string, enabled = true) {
   return useQuery({
-    queryKey: queryKeys.solicitudesPago.defaults(anio, mes),
-    queryFn: () => getDefaultsSolicitud(anio, mes),
+    queryKey: queryKeys.solicitudesPago.defaults(anio, mes, empresa),
+    queryFn: () => getDefaultsSolicitud(anio, mes, empresa),
     enabled,
     refetchOnMount: "always"
   });

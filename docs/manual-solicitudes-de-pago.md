@@ -3,12 +3,23 @@
 **Elaborado por: Ing. Carlos Mario Toro Martinez**  
 Empresa Minera MARTE S.R.L. — Sistema Minero Integral
 
-Para qué sirve: registrar los pagos de montos altos que se piden a presidencia, imprimir el formulario con el diseño de siempre, llevar las firmas, saber qué ya se pagó y qué facturas faltan. Hoy es solo para **Marte**.
+Para qué sirve: registrar los pagos de montos altos que se piden a presidencia, imprimir el formulario con el diseño de siempre, llevar las firmas, saber qué ya se pagó y qué facturas faltan. Se usa para **MARTE** y para **EMUSA**.
 
 Dónde está: menú lateral → **Solicitudes de pago** (ruta `/pagos/solicitudes`).
 
 ![Pantalla principal de Solicitudes de pago](manual-solicitudes-img/lista.png)
 *Figura 1. Pantalla principal: rango de fechas, contadores y lista de solicitudes.*
+
+---
+
+## Elegir la empresa: MARTE o EMUSA
+
+Arriba de la pantalla están los botones **MARTE** y **EMUSA**. Al entrar se ve MARTE. Todo lo que se ve y se hace (lista, contadores, planilla, formularios y solicitudes nuevas) es de la empresa elegida.
+
+- Cada empresa tiene su **propia numeración** por mes y sus propios nombres predeterminados.
+- El formulario de EMUSA sale con su logo y **sin bloque de firmas impreso**, salvo que se escriba algún nombre en las firmas. Las firmas dentro del sistema funcionan igual en las dos.
+- En Excel, el formulario de EMUSA lleva el nombre de la empresa escrito en lugar del logo.
+- Una solicitud no cambia de empresa al editarla. Los permisos son los mismos para las dos.
 
 ---
 

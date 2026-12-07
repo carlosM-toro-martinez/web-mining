@@ -152,6 +152,7 @@ export const itemPayloadSchema = z.object({
 const firmaTextoPayload = z.object({ nombre: z.string(), cargo: z.string().nullable().optional() });
 
 export const solicitudPayloadSchema = z.object({
+  empresa: z.enum(["MARTE", "EMUSA"]).optional(),
   fecha: z.string().min(8, "Elige la fecha"),
   numero: z.number().int().positive().optional(),
   solicitadoPor: z.string(),
@@ -196,6 +197,7 @@ export const anularPayloadSchema = z.object({
 });
 
 export const solicitudesQuerySchema = z.object({
+  empresa: z.enum(["MARTE", "EMUSA"]).optional(),
   anio: z.number().int().optional(),
   mes: z.number().int().optional(),
   desde: z.string().optional(),

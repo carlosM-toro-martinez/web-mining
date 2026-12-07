@@ -1,7 +1,9 @@
 import * as XLSX from "xlsx-js-style";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import logoEmusa from "@/features/solicitudesPago/assets/logo-emusa.png?inline";
 import logoMarte from "@/features/solicitudesPago/assets/logo-marte.png?inline";
+import { empresaDe, RAZON_SOCIAL, type Empresa } from "@/features/solicitudesPago/lib/empresas";
 import { ESTADO_PAGO, fechaCorta, nombreMes, textoEntrega } from "@/features/solicitudesPago/lib/etiquetas";
 import type { SolicitudPago } from "@/features/solicitudesPago/model/solicitudesPago.schema";
 
@@ -94,10 +96,10 @@ function textoPeriodo(periodo: PeriodoPlanilla) {
   return m ? `MES: ${nombreMes(m.mes).toUpperCase()}        Año: ${m.anio}` : `DEL ${dmy(periodo.desde)} AL ${dmy(periodo.hasta)}`;
 }
 
-function nombreArchivo(periodo: PeriodoPlanilla, extension: string) {
+function nombreArchivo(periodo: PeriodoPlanilla, extension: string, empresa: Empresa) {
   const m = mesCompleto(periodo);
   const sufijo = m ? `${m.anio}-${String(m.mes).padStart(2, "0")}` : `${periodo.desde}_a_${periodo.hasta}`;
-  return `Planilla-solicitudes-de-pago-${sufijo}.${extension}`;
+  return `Planilla-solicitudes-de-pago-${empresa === "EMUSA" ? "EMUSA-" : ""}${sufijo}.${extension}`;
 }
 
 // ── Excel ────────────────────────────────────────────────────────────────────
@@ -110,6 +112,8 @@ function celda(valor: string | number, estilo: Record<string, unknown>) {
 }
 
 export function crearLibroPlanilla(solicitudes: SolicitudPago[], periodo: PeriodoPlanilla): XLSX.WorkBook {
+  // La planilla es siempre de una sola empresa: la de lo que se está viendo
+  const empresa = empresaDe(solicitudes[0]?.empresa);
   const filas = filasPlanilla(solicitudes);
   const hoja: XLSX.WorkSheet = {};
   const ultimaCol = ENCABEZADOS.length - 1;
@@ -122,7 +126,7 @@ export function crearLibroPlanilla(solicitudes: SolicitudPago[], periodo: Period
       { font: { name: "Arial Black", sz: 9 }, fill: { patternType: "solid", fgColor: { rgb: `FF${COLORES.titulo}` } }, alignment: { horizontal: "center", vertical: "center" } }
     );
     hoja[XLSX.utils.encode_cell({ r: 1, c })] = celda(
-      c === 0 ? `Empresa Minera MARTE S.R.L.        ${textoPeriodo(periodo)}` : "",
+      c === 0 ? `${RAZON_SOCIAL[empresa]}        ${textoPeriodo(periodo)}` : "",
       {
         font: { name: "Aptos Narrow", sz: 9, bold: true },
         fill: { patternType: "solid", fgColor: { rgb: `FF${COLORES.mes}` } },
@@ -186,7 +190,7 @@ export function crearLibroPlanilla(solicitudes: SolicitudPago[], periodo: Period
 }
 
 export function exportarPlanillaExcel(solicitudes: SolicitudPago[], periodo: PeriodoPlanilla) {
-  XLSX.writeFile(crearLibroPlanilla(solicitudes, periodo), nombreArchivo(periodo, "xlsx"));
+  XLSX.writeFile(crearLibroPlanilla(solicitudes, periodo), nombreArchivo(periodo, "xlsx", empresaDe(solicitudes[0]?.empresa)));
 }
 
 // ── PDF ──────────────────────────────────────────────────────────────────────
@@ -210,7 +214,8 @@ export function crearPdfPlanilla(solicitudes: SolicitudPago[], periodo: PeriodoP
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.5);
     doc.line(margen, margen + 41, margen + ancho, margen + 41);
-    doc.addImage(logoMarte, "PNG", margen + 3, margen + 2, 88, 25.3);
+    if (empresaDe(solicitudes[0]?.empresa) === "EMUSA") doc.addImage(logoEmusa, "PNG", margen + 3, margen + 2, 94, 37);
+    else doc.addImage(logoMarte, "PNG", margen + 3, margen + 2, 88, 25.3);
     doc.setTextColor(0, 0, 0);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
@@ -258,5 +263,5 @@ export function crearPdfPlanilla(solicitudes: SolicitudPago[], periodo: PeriodoP
 }
 
 export function exportarPlanillaPdf(solicitudes: SolicitudPago[], periodo: PeriodoPlanilla) {
-  crearPdfPlanilla(solicitudes, periodo).save(nombreArchivo(periodo, "pdf"));
+  crearPdfPlanilla(solicitudes, periodo).save(nombreArchivo(periodo, "pdf", empresaDe(solicitudes[0]?.empresa)));
 }

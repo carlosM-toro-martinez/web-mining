@@ -1,3 +1,4 @@
+import { empresaDe, type Empresa } from "@/features/solicitudesPago/lib/empresas";
 import { montoEnLetras } from "@/features/solicitudesPago/lib/montoEnLetras";
 import { fechaLarga, firmaDe, ROTULO_FIRMA } from "@/features/solicitudesPago/lib/etiquetas";
 import type { SolicitudPago, TipoFirma } from "@/features/solicitudesPago/model/solicitudesPago.schema";
@@ -45,6 +46,7 @@ export interface CeldaFormulario {
 }
 
 export interface FormularioLayout {
+  empresa: Empresa;
   // Ancho de cada columna en "caracteres de Excel"
   anchos: number[];
   // Alto de cada fila en puntos
@@ -106,6 +108,7 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
     celdas.push({ f1, c1, f2, c2, valor, estilo, ...(logo ? { logo: true } : {}), ...(partes ? { partes } : {}) });
   };
 
+  const empresa = empresaDe(solicitud.empresa);
   const hayDescuento = solicitud.items.some((item) => item.descuento > 0);
   const sinFactura = solicitud.tipoDocumento === "SIN_DOCUMENTO";
 
@@ -113,10 +116,17 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
   const f0 = fila(22.2);
   const f1 = fila(34.8);
   const f2 = fila(16.8);
-  celda(f0, 0, f0, 3, { fuente: "Bahnschrift Condensed", tamano: 18, negrita: true, h: "left", v: "center" }, "Empresa Minera", true);
-  celda(f1, 0, f1, 1, { fuente: "Bahnschrift Condensed", tamano: 28, negrita: true, subrayado: true, h: "left", v: "bottom" }, "MARTE", true);
-  celda(f1, 2, f1, 3, { fuente: "Bahnschrift Condensed", tamano: 10, negrita: true, subrayado: true, h: "left", v: "bottom" }, "S.R.L.", true);
-  celda(f2, 0, f2, 3, { fuente: "Bahnschrift Condensed", tamano: 13, negrita: true, h: "left", v: "center" }, "NIT: 151558022", true);
+  // Estas celdas son el logo: en el PDF se reemplazan por la imagen; en Excel salen como texto
+  if (empresa === "EMUSA") {
+    celda(f0, 0, f0, 3, { fuente: "Arial Black", tamano: 18, negrita: true, h: "left", v: "center" }, "EMUSA", true);
+    celda(f1, 0, f1, 3, { fuente: FUENTE, tamano: 10, negrita: true, h: "left", v: "bottom" }, "EMPRESA MINERA UNIFICADA S.A.", true);
+    celda(f2, 0, f2, 3, { fuente: FUENTE, tamano: 9, h: "left", v: "center" }, "SUCESORES DE RICARDO CRUZ", true);
+  } else {
+    celda(f0, 0, f0, 3, { fuente: "Bahnschrift Condensed", tamano: 18, negrita: true, h: "left", v: "center" }, "Empresa Minera", true);
+    celda(f1, 0, f1, 1, { fuente: "Bahnschrift Condensed", tamano: 28, negrita: true, subrayado: true, h: "left", v: "bottom" }, "MARTE", true);
+    celda(f1, 2, f1, 3, { fuente: "Bahnschrift Condensed", tamano: 10, negrita: true, subrayado: true, h: "left", v: "bottom" }, "S.R.L.", true);
+    celda(f2, 0, f2, 3, { fuente: "Bahnschrift Condensed", tamano: 13, negrita: true, h: "left", v: "center" }, "NIT: 151558022", true);
+  }
   celda(f0, 8, f1, 8, { fuente: FUENTE, tamano: 14, negrita: true, relleno: COLORES.gris, h: "center", v: "center", bordes: { b: true } }, `Nº ${solicitud.numero}`);
   celda(f2, 5, f2, 6, { fuente: FUENTE, tamano: 11, negrita: true, color: COLORES.azulFechaTexto, relleno: COLORES.azulFecha, h: "left", v: "center" }, "FECHA:");
   celda(f2, 7, f2, 8, { fuente: FUENTE, tamano: 12, negrita: true, color: COLORES.azulFechaTexto, relleno: COLORES.azulFecha, h: "center", v: "center" }, fechaLarga(solicitud.fecha));
@@ -143,7 +153,9 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
   );
   if (solicitud.cotizacion) {
     const fCot = fila(15);
-    celda(fCot, 3, fCot, 4, { fuente: FUENTE, tamano: 11, negrita: true, h: "center", v: "center", bordes: BORDE_TODO }, solicitud.cotizacion);
+    // Un texto largo (equipo con varias placas) usa un recuadro más ancho para no salirse
+    const largo = solicitud.cotizacion.length > 24;
+    celda(fCot, largo ? 2 : 3, fCot, largo ? 6 : 4, { fuente: FUENTE, tamano: 11, negrita: true, h: "center", v: "center", bordes: BORDE_TODO }, solicitud.cotizacion);
   }
 
   // ── Tabla de ítems ──────────────────────────────────────────────────────────
@@ -219,6 +231,9 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
   }
 
   // ── Firmas ──────────────────────────────────────────────────────────────────
+  // El formulario de EMUSA no lleva bloque de firmas: solo sale si se escribió algún nombre
+  const conFirmas = empresa === "MARTE" || solicitud.firmas.some((f) => f.nombre.trim());
+  if (conFirmas) {
   fila(30);
   const nombreDe = (tipo: TipoFirma) => firmaDe(solicitud, tipo)?.nombre ?? "";
   const cargoDe = (tipo: TipoFirma) => firmaDe(solicitud, tipo)?.cargo ?? "";
@@ -244,6 +259,7 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
   const fAdminRotulo = fila(14);
   celda(fAdmin, 4, fAdmin, 6, { fuente: FUENTE, tamano: 11, h: "center", v: "center" }, nombreDe("ADMINISTRADOR"));
   celda(fAdminRotulo, 4, fAdminRotulo, 6, { fuente: FUENTE, tamano: 10, h: "center", v: "top" }, rotuloDe("ADMINISTRADOR"));
+  }
 
   // ── Pie ─────────────────────────────────────────────────────────────────────
   fila(20);
@@ -254,5 +270,5 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
     celda(f, 0, f, 3, { fuente: FUENTE, tamano: 8, h: "left", v: "center" }, copia);
   }
 
-  return { anchos: ANCHOS_COLUMNAS, altos, celdas };
+  return { empresa, anchos: ANCHOS_COLUMNAS, altos, celdas };
 }

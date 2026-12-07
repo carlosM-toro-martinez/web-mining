@@ -32,11 +32,11 @@ export const getSolicitudes = (params: SolicitudesQuery) =>
 
 export const getSolicitud = (id: string) => getRequest({ url: endpoints.byId(id), schema: solicitudResponseSchema });
 
-export const getResumenSolicitudes = (params: Pick<SolicitudesQuery, "anio" | "mes" | "desde" | "hasta">) =>
+export const getResumenSolicitudes = (params: Pick<SolicitudesQuery, "empresa" | "anio" | "mes" | "desde" | "hasta">) =>
   getRequest({ url: endpoints.resumen, config: { params: limpiar(params) }, schema: resumenResponseSchema });
 
-export const getDefaultsSolicitud = (anio: number, mes: number) =>
-  getRequest({ url: endpoints.defaults, config: { params: { anio, mes } }, schema: defaultsResponseSchema });
+export const getDefaultsSolicitud = (anio: number, mes: number, empresa: string) =>
+  getRequest({ url: endpoints.defaults, config: { params: { anio, mes, empresa } }, schema: defaultsResponseSchema });
 
 export const getBeneficiarios = (search: string) =>
   getRequest({
@@ -49,8 +49,8 @@ export const createSolicitud = (payload: SolicitudPayload) =>
   postRequest({ url: endpoints.base, body: solicitudPayloadSchema.parse(payload), schema: solicitudResponseSchema });
 
 export const updateSolicitud = (id: string, payload: SolicitudPayload) => {
-  // Al editar no se cambia el número: lo mantiene el servidor
-  const { numero: _numero, ...resto } = solicitudPayloadSchema.parse(payload);
+  // Al editar no se cambian el número ni la empresa: los mantiene el servidor
+  const { numero: _numero, empresa: _empresa, ...resto } = solicitudPayloadSchema.parse(payload);
   return putRequest({ url: endpoints.byId(id), body: resto, schema: solicitudResponseSchema });
 };
 

@@ -259,10 +259,10 @@ function DetallePedido({
           {compra.solicitudesPago.map((sp) => (
             <Link
               key={sp.id}
-              to={`/pagos/solicitudes?anio=${sp.anio}&mes=${sp.mes}&abrir=${sp.id}`}
+              to={`/pagos/solicitudes?empresa=${sp.empresa}&anio=${sp.anio}&mes=${sp.mes}&abrir=${sp.id}`}
               className="flex items-center justify-between rounded-lg border border-[var(--color-border-soft)] px-3 py-2 text-xs transition hover:border-[var(--color-primary)]"
             >
-              <span className="font-semibold">Solicitud Nº {sp.numero} · {String(sp.mes).padStart(2, "0")}/{sp.anio}</span>
+              <span className="font-semibold">Solicitud Nº {sp.numero}{sp.empresa === "EMUSA" ? " EMUSA" : ""} · {String(sp.mes).padStart(2, "0")}/{sp.anio}</span>
               <span className="text-[var(--color-on-surface-variant)]">
                 {sp.estado === "PAGADA" ? "Pagada" : sp.estado === "SOLICITADA" ? "Pedida · falta pago" : "Por pedir"} · Bs {Number(sp.total).toFixed(2)}
               </span>

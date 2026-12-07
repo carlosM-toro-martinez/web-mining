@@ -87,6 +87,7 @@ export const compraSchema = z.object({
     .array(
       z.object({
         id: z.string(),
+        empresa: z.string().optional().default("MARTE"),
         numero: numberLikeSchema,
         anio: numberLikeSchema,
         mes: numberLikeSchema,

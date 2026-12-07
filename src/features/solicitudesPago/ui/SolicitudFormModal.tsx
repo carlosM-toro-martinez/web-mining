@@ -10,6 +10,8 @@ import {
   useUpdateSolicitudMutation
 } from "@/features/solicitudesPago/hooks/useSolicitudesPago";
 import { ETIQUETA_FIRMA, TIPOS_FIRMA, formatBs, firmaDe } from "@/features/solicitudesPago/lib/etiquetas";
+import type { Empresa } from "@/features/solicitudesPago/lib/empresas";
+import { empresaDe } from "@/features/solicitudesPago/lib/empresas";
 import { montoEnLetras } from "@/features/solicitudesPago/lib/montoEnLetras";
 import type { SolicitudPago, SolicitudPayload, TipoFirma } from "@/features/solicitudesPago/model/solicitudesPago.schema";
 import { ApiError } from "@/shared/api/core/apiError";
@@ -62,14 +64,17 @@ interface Props {
   // Mes que se está viendo, para sugerir el siguiente número
   anio: number;
   mes: number;
+  // Empresa que se está viendo: una solicitud nueva se crea en ella
+  empresa: Empresa;
 }
 
-export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Props) {
+export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empresa: empresaVista }: Props) {
   const { showError, showSuccess } = useToast();
   const crear = useCreateSolicitudMutation();
   const actualizar = useUpdateSolicitudMutation();
   const editando = Boolean(solicitud);
   const guardando = crear.isPending || actualizar.isPending;
+  const empresa = solicitud ? empresaDe(solicitud.empresa) : empresaVista;
 
   const [fecha, setFecha] = useState(hoyIso());
   const [numero, setNumero] = useState("");
@@ -93,7 +98,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
     ADMINISTRADOR: { nombre: "", cargo: "" }
   });
 
-  const defaults = useDefaultsSolicitudQuery(anio, mes, isOpen && !editando);
+  const defaults = useDefaultsSolicitudQuery(anio, mes, empresa, isOpen && !editando);
   const [pedidoTexto, setPedidoTexto] = useState("");
   const [proveedorModalAbierto, setProveedorModalAbierto] = useState(false);
   // Qué completó el pedido elegido: si se quita el pedido, se vuelve a vaciar eso
@@ -376,7 +381,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
     const numeroBorrador = Number(numero);
     setBorradorVista({
       id: solicitud?.id ?? "borrador",
-      empresa: "MARTE",
+      empresa,
       anio: Number(fechaIso.slice(0, 4)),
       mes: Number(fechaIso.slice(5, 7)),
       numero: Number.isInteger(numeroBorrador) && numeroBorrador > 0 ? numeroBorrador : (solicitud?.numero ?? 1),
@@ -413,6 +418,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
     }
     const numeroEntero = Number(numero);
     const payload: SolicitudPayload = {
+      empresa,
       fecha,
       numero: Number.isInteger(numeroEntero) && numeroEntero > 0 ? numeroEntero : undefined,
       solicitadoPor: solicitadoPor.trim(),
@@ -473,7 +479,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes }: Pr
         >
           <X size={18} />
         </button>
-        <h2 className="mb-1 text-lg font-bold">{editando ? `Editar solicitud Nº ${solicitud?.numero}` : "Nueva solicitud de pago"}</h2>
+        <h2 className="mb-1 text-lg font-bold">{editando ? `Editar solicitud Nº ${solicitud?.numero}` : "Nueva solicitud de pago"} · {empresa}</h2>
         <p className="mb-5 text-sm text-[var(--color-on-surface-variant)]">
           {hayFirmasPrevias
             ? "Al guardar cambios se quitan las firmas de Revisó, VºBº y Administración: deben firmar de nuevo."

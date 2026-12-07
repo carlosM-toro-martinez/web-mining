@@ -160,7 +160,7 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
           <div className="space-y-4">
             <header className="pr-8">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-bold">Solicitud de pago Nº {solicitud.numero}</h2>
+                <h2 className="text-lg font-bold">Solicitud de pago Nº {solicitud.numero} · {solicitud.empresa}</h2>
                 <InsigniaPago estado={solicitud.estado} />
               </div>
               <p className="mt-1 text-sm text-[var(--color-on-surface-variant)]">
