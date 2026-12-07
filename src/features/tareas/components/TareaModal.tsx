@@ -122,7 +122,7 @@ export function TareaModal({ tarea, fechaInicial, asignadoAIdInicial, equipo, gu
 
           {puedeElegirResponsable ? (
             <label className="block text-sm">
-              <span className="mb-1 block font-semibold">Responsable</span>
+              <span className="mb-1 block font-semibold">¿Quién hará la tarea?</span>
               <select value={asignadoAId} onChange={(e) => setAsignadoAId(Number(e.target.value))} className={inputTarea}>
                 {asignables.map((u) => (
                   <option key={u.id} value={u.id}>

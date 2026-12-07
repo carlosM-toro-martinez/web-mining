@@ -20,6 +20,7 @@ import {
   isAuthTokenExpiringSoon,
   setAuthToken
 } from "@/shared/lib/authToken";
+import { queryClient } from "@/shared/lib/queryClient";
 
 interface AuthContextValue {
   session: AuthSession | null;
@@ -44,7 +45,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return stored;
   });
 
+  // Usuario al que pertenecen los datos que están en memoria
+  const cacheUserIdRef = useRef(session?.user.id);
+
   const applySession = (nextSession: AuthSession | null) => {
+    // Al cambiar de cuenta (no al renovar el token) se descartan los datos de la anterior
+    if (cacheUserIdRef.current !== nextSession?.user.id) {
+      cacheUserIdRef.current = nextSession?.user.id;
+      queryClient.clear();
+    }
     setSession(nextSession);
     if (!nextSession) {
       clearStoredAuthSession();
