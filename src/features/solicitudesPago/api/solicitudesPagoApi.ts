@@ -3,6 +3,7 @@ import { apiEndpoints } from "@/shared/api/endpoints";
 import {
   anularPayloadSchema,
   beneficiariosResponseSchema,
+  eliminarResponseSchema,
   defaultsResponseSchema,
   entregaPayloadSchema,
   facturaPayloadSchema,
@@ -63,6 +64,9 @@ export const pagarSolicitud = (id: string, payload: PagarPayload) =>
   postRequest({ url: endpoints.pagar(id), body: pagarPayloadSchema.parse(payload), schema: solicitudResponseSchema });
 
 export const revertirPago = (id: string) => deleteRequest({ url: endpoints.pago(id), schema: solicitudResponseSchema });
+
+// Borrado definitivo (solo ADMIN)
+export const eliminarSolicitud = (id: string) => deleteRequest({ url: endpoints.byId(id), schema: eliminarResponseSchema });
 
 export const anularSolicitud = (id: string, motivo: string) =>
   postRequest({ url: endpoints.anular(id), body: anularPayloadSchema.parse({ motivo }), schema: solicitudResponseSchema });

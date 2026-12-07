@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   anularSolicitud,
   createSolicitud,
+  eliminarSolicitud,
   firmarSolicitud,
   getBeneficiarios,
   getDefaultsSolicitud,
@@ -96,6 +97,22 @@ export const useRevertirPagoMutation = () => useEscritura((id: string) => revert
 
 export const useAnularSolicitudMutation = () =>
   useEscritura(({ id, motivo }: { id: string; motivo: string }) => anularSolicitud(id, motivo));
+
+export function useEliminarSolicitudMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => eliminarSolicitud(id),
+    onSuccess: async (_respuesta, id) => {
+      // Se refresca todo menos el detalle de la borrada, para no volver a pedirlo al servidor
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.solicitudesPago.all,
+        predicate: (query) => !query.queryKey.includes(id)
+      });
+      // El pedido de compra ligado muestra sus solicitudes
+      await queryClient.invalidateQueries({ queryKey: queryKeys.compras.all });
+    }
+  });
+}
 
 export const useFirmarSolicitudMutation = () =>
   useEscritura(({ id, tipo }: { id: string; tipo: string }) => firmarSolicitud(id, tipo));

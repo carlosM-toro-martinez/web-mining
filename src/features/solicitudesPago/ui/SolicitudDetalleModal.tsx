@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { Check, Download, Eye, Pencil, Undo2, X } from "lucide-react";
+import { Check, Download, Eye, Pencil, Undo2, X, Trash2 } from "lucide-react";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import {
   useAnularSolicitudMutation,
+  useEliminarSolicitudMutation,
   useEntregaSolicitudMutation,
   useFacturaSolicitudMutation,
   useFirmarSolicitudMutation,
@@ -69,6 +71,7 @@ interface Props {
 
 export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
   const { can } = usePermisos();
+  const { isAdmin } = useAuth();
   const { showError, showSuccess } = useToast();
   const consulta = useSolicitudQuery(id);
   const solicitud = consulta.data?.data ?? null;
@@ -80,8 +83,10 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
   const factura = useFacturaSolicitudMutation();
   const entrega = useEntregaSolicitudMutation();
   const anular = useAnularSolicitudMutation();
+  const eliminar = useEliminarSolicitudMutation();
+  const [eliminando, setEliminando] = useState(false);
   const ocupado =
-    firmar.isPending || quitarFirma.isPending || pagar.isPending || revertir.isPending || factura.isPending || entrega.isPending || anular.isPending;
+    firmar.isPending || quitarFirma.isPending || pagar.isPending || revertir.isPending || factura.isPending || entrega.isPending || anular.isPending || eliminar.isPending;
 
   const [fechaPago, setFechaPago] = useState(hoyIso());
   const [referenciaPago, setReferenciaPago] = useState("");
@@ -108,6 +113,7 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
 
   useEffect(() => {
     setAnulando(false);
+    setEliminando(false);
     setMotivo("");
   }, [id]);
 
@@ -404,6 +410,42 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
                 ) : (
                   <button type="button" onClick={() => setAnulando(true)} className="self-start text-xs font-semibold text-red-500 hover:underline">
                     Anular esta solicitud
+                  </button>
+                )}
+              </div>
+            ) : null}
+
+            {isAdmin ? (
+              <div className="border-t border-[var(--color-border-soft)] pt-3">
+                {eliminando ? (
+                  <div className="rounded-lg border border-red-500/60 bg-red-500/5 p-3">
+                    <p className="text-sm font-semibold text-red-500">¿Eliminar definitivamente la solicitud Nº {solicitud.numero}?</p>
+                    <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">
+                      Se borra con su detalle y sus firmas{pagada ? ", aunque ya figura como pagada" : ""}. No queda en la planilla ni en el historial y no se puede deshacer.
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={ocupado}
+                        className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                        onClick={() =>
+                          eliminar.mutate(solicitud.id, {
+                            onSuccess: () => {
+                              showSuccess(`Solicitud Nº ${solicitud.numero} eliminada.`);
+                              onClose();
+                            },
+                            onError: (error) => showError(error instanceof ApiError ? error.message : "No se pudo eliminar la solicitud.")
+                          })
+                        }
+                      >
+                        {eliminar.isPending ? "Eliminando..." : "Sí, eliminar"}
+                      </button>
+                      <button type="button" disabled={ocupado} className={botonSecundario} onClick={() => setEliminando(false)}>Cancelar</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setEliminando(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-500 hover:underline">
+                    <Trash2 size={13} /> Eliminar definitivamente (solo administrador)
                   </button>
                 )}
               </div>

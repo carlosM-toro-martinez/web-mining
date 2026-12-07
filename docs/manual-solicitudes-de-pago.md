@@ -50,7 +50,7 @@ El administrador (ADMIN) puede todo. Quien no tenga “Ver” no verá la opció
 ## 3. Registrar una solicitud
 
 1. Pulsa **Nueva solicitud**.
-2. **Pedido de compra relacionado** (opcional): escribe para buscar por proveedor, producto o factura. Si lo eliges, se llenan solos el beneficiario y los ítems.
+2. **Pedido de compra relacionado** (opcional): escribe para buscar por proveedor, producto o factura. Si lo eliges, se llenan solos el beneficiario y los ítems. Con la **X** del campo se quita el pedido y se vacía lo que había llenado.
 3. **Beneficiario**: es un **proveedor** del sistema. Escribe nombre o NIT y elige de la lista. Si no existe, pulsa **Nuevo** y créalo ahí mismo.
 
 
@@ -61,7 +61,7 @@ El administrador (ADMIN) puede todo. Quien no tenga “Ver” no verá la opció
    - **Almacén**: buscas un producto de los que ya hay en el sistema.
    - **Servicio / otro**: escribes la descripción a mano (servicios, trabajos, cosas que no pasan por almacén).
    
-   Indica cantidad, precio unitario y, si hay, descuento. El total y el “SON: … bolivianos” se calculan solos.
+   Indica cantidad, precio unitario y, si hay, descuento. El total y el “SON: … bolivianos” se calculan solos. La casilla **Ítem** es el número corto de la línea (si se deja vacía, el formulario numera solo). La papelera quita la línea; si es la única, la vacía. El enlace **Vaciar todo el formulario** (solo en solicitudes nuevas) empieza de cero.
 6. **Informe de uso**, **Observaciones**, **Cotización** y **Fecha**.
 7. **Firmas**: nombre y cargo de quien Elaboró, Revisó, da el VºBº y de la Administración, y el campo **Solicitado por**. Los nombres que usaste la última vez vienen ya puestos. Marca *“Usar estos nombres como predeterminados para las próximas solicitudes”* para guardarlos.
 8. **Vista previa (PDF)** para ver cómo saldrá impreso antes de guardar. No guarda nada.
@@ -86,7 +86,7 @@ Cada solicitud tiene **tres estados independientes**:
 Con factura (se anota el número), con recibo, **sin documento** (cuando no hay y se acepta así) o **falta factura**.
 
 ### Entrega
-**Por entregar** → **En ejecución** → **Ejecutado**, con una nota libre (por ejemplo “Ingreso 7 de noviembre” o “Programado para noviembre”).
+**Por entregar** → **En ejecución** → **Recibido / ejecutado**, con una nota libre (por ejemplo “Ingreso 7 de noviembre” o “Programado para noviembre”).
 
 Abre una solicitud pulsando su fila para ver el detalle y operar.
 
@@ -103,14 +103,20 @@ Abre una solicitud pulsando su fila para ver el detalle y operar.
 Reglas:
 - No se puede saltar el orden.
 - Cada firma tiene su propio permiso: quien revisa no es necesariamente quien da el VºBº.
-- Se puede **quitar** una firma mientras no esté pagada.
+- Se puede **quitar** una firma mientras no esté pagada ni anulada; al quitarla se quitan también las siguientes.
 - **Si se edita la solicitud, las firmas de revisión se borran** y hay que firmar otra vez.
 
 ### Pagar
-Cuando están las firmas, **Marcar como pagada** (fecha de pago y referencia opcional). Se puede deshacer con el permiso de pago.
+Con las cuatro firmas la solicitud pasa a **Pedida · falta pago**. Después se pulsa **Marcar como pagada** (fecha de pago y referencia opcional). El sistema también permite registrar el pago aunque falten firmas (por ejemplo, si se pagó antes de terminar el papeleo). Se puede deshacer con el permiso de pago.
+
+### Editar
+Solo se puede editar una solicitud que **no esté pagada ni anulada**. La factura y la entrega se anotan desde el detalle, sin editar ni perder firmas.
 
 ### Anular
-Pide el motivo. La solicitud queda tachada y **no suma a los totales**.
+Pide el motivo. La solicitud queda tachada y **no suma a los totales**. Su número no se vuelve a usar.
+
+### Eliminar definitivamente (solo administrador)
+Para pruebas o cargas equivocadas. En el detalle, abajo: **Eliminar definitivamente** y confirmar. Se borra por completo, sin quedar en la lista ni en la planilla, y **no se puede deshacer**. No modifica el pedido de compra ni el proveedor. Si era la última del mes, su número queda libre para la siguiente; si era una intermedia, queda el hueco y se puede reutilizar escribiendo ese número al crear otra.
 
 ---
 
@@ -132,11 +138,20 @@ Todo botón de PDF abre primero la **vista previa**, desde ahí se descarga o se
 
 ---
 
-## 6. En los pedidos de compra
+## 6. Relación con otras pantallas
 
-El detalle de un **pedido de compra** muestra la sección **Solicitudes de pago** con las que están ligadas a ese pedido; al pulsar una se abre directamente.
+**Pedidos de compra (Inventario).** El detalle de un pedido muestra la sección **Solicitudes de pago** con las que están ligadas a ese pedido; al pulsar una se abre directamente.
 
-*(Crear el pedido de compra desde una solicitud y compartir la factura con Almacén está pendiente para una próxima etapa.)*
+**Proveedores.** El beneficiario sale de la lista de proveedores, y cada proveedor guarda sus cuentas bancarias.
+
+**Facturas SIAT** (menú *Facturas SIAT*). Muestra las facturas electrónicas y anulaciones que llegan por correo, agrupadas por proveedor, con su PDF. Tiene sus propios permisos (ver, leer el correo ahora, ligar y crear proveedores).
+
+**Lo que todavía NO está conectado** (se debe anotar a mano):
+
+- El número de factura de la solicitud no se toma de Facturas SIAT ni del pedido de compra.
+- Pagar una solicitud no marca como pagado el pedido de compra.
+- La solicitud no genera ni descuenta nada en Caja Chica ni en el banco.
+- Crear el pedido de compra desde una solicitud.
 
 ---
 
@@ -152,7 +167,7 @@ El detalle de un **pedido de compra** muestra la sección **Solicitudes de pago*
 
 **Cambié algo y desaparecieron las firmas.** Es a propósito: al editar hay que volver a revisar y firmar.
 
-**Una solicitud está mal y ya se pagó.** Primero deshaz el pago (permiso “Registrar el pago”) o anúlala con el motivo.
+**Una solicitud está mal y ya se pagó.** Primero deshaz el pago (permiso “Registrar el pago”) y luego edítala; o anúlala con el motivo.
 
 ---
 

@@ -72,6 +72,12 @@ export const solicitudPagoSchema = z.object({
   firmas: z.array(firmaSolicitudSchema)
 });
 
+// Solo interesa que haya salido bien (la solicitud ya no existe)
+export const eliminarResponseSchema = z.object({
+  success: z.boolean().optional().default(true),
+  data: z.unknown()
+});
+
 export const solicitudResponseSchema = z.object({
   success: z.boolean().optional().default(true),
   data: solicitudPagoSchema
