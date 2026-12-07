@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, PackageCheck, Search } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
+import { SolicitudesPorLlegar } from "@/features/almacenSolicitudes/SolicitudesPorLlegar";
 import {
   useAnularCompraMutation,
   useCompraByIdQuery,
@@ -482,6 +483,8 @@ export function PedidosCompraPage() {
             ))}
         </nav>
       </header>
+
+      <SolicitudesPorLlegar />
 
       {pestana === "nuevo" ? (
         <article className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-5">

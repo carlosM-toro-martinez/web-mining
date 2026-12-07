@@ -85,6 +85,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   const [cuenta, setCuenta] = useState("");
   const [proveedorId, setProveedorId] = useState<number | null>(null);
   const [compraId, setCompraId] = useState<string>("");
+  const [paraAlmacen, setParaAlmacen] = useState(false);
   const [guardarFirmantes, setGuardarFirmantes] = useState(false);
   const [borradorVista, setBorradorVista] = useState<SolicitudPago | null>(null);
   const [cotizacion, setCotizacion] = useState("");
@@ -176,6 +177,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setCuenta(solicitud.cuenta ?? "");
       setProveedorId(solicitud.proveedorId ?? null);
       setCompraId(solicitud.compraId ?? "");
+      setParaAlmacen(solicitud.paraAlmacen ?? false);
       setGuardarFirmantes(false);
       setPedidoTexto(solicitud.compraId ? `Pedido vinculado${solicitud.compra?.proveedor?.nombre ? ` · ${solicitud.compra.proveedor.nombre}` : ""}` : "");
       setCotizacion(solicitud.cotizacion ?? "");
@@ -211,6 +213,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setCuenta("");
       setProveedorId(null);
       setCompraId("");
+      setParaAlmacen(false);
       setPedidoTexto("");
       setRellenoPorPedido({ beneficiario: false, items: false });
       setCotizacion("");
@@ -427,6 +430,8 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       observaciones: observaciones.trim() || null,
       proveedorId,
       compraId: compraId || null,
+      // Ligada a un pedido existente, se recibe por ese pedido
+      paraAlmacen: paraAlmacen && !compraId,
       beneficiarioNombre: beneficiario.trim(),
       beneficiarioNit: nit.trim() || null,
       banco: banco.trim() || null,
@@ -685,6 +690,20 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
               <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">{montoEnLetras(total)}</p>
             </div>
           </div>
+
+          <label className="flex items-start gap-2 rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-high)] p-3 text-sm">
+            <input type="checkbox" className="mt-1" checked={paraAlmacen && !compraId} disabled={Boolean(compraId)} onChange={(e) => setParaAlmacen(e.target.checked)} />
+            <span>
+              <strong>Es para almacén</strong>
+              <span className="block text-xs text-[var(--color-on-surface-variant)]">
+                {compraId
+                  ? "Ya está ligada a un pedido de compra: se recibe por ese pedido."
+                  : empresa === "EMUSA"
+                    ? "Almacén lo verá y registrará lo que llegue, sin cambiar el stock."
+                    : "Aparecerá en Pedidos de compra y Recepción; almacén elige el producto al recibir. No hace falta elegirlo aquí."}
+              </span>
+            </span>
+          </label>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, ClipboardList, PackageCheck, Search } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
+import { RecepcionSolicitudesPanel } from "@/features/almacenSolicitudes/RecepcionSolicitudesPanel";
+import { useSolicitudesAlmacenQuery } from "@/features/almacenSolicitudes/almacenSolicitudes";
 import {
   useAnularCompraMutation,
   useCompraByIdQuery,
@@ -47,7 +49,7 @@ function useValorRetrasado<T>(valor: T, ms = 350): T {
 }
 
 // ── Confirmar lo que llegó de un pedido ──────────────────────────────────────
-type Vista = "por_recibir" | "recibidas" | "anulaciones";
+type Vista = "por_recibir" | "solicitudes" | "recibidas" | "anulaciones";
 
 function rangoDias(periodo: "30" | "90" | "todo") {
   if (periodo === "todo") return { fechaInicio: undefined, fechaFin: undefined };
@@ -499,8 +501,9 @@ export function RecepcionComprasPage() {
   const selectedId = searchParams.get("pedido") ?? "";
   // Qué se está viendo: lo que falta recibir, lo ya recibido, o las compras recibidas que se anularon
   const vistaParam = searchParams.get("vista");
+  const porSolicitud = useSolicitudesAlmacenQuery("MARTE", false).data?.data.length ?? 0;
   const vista: Vista =
-    vistaParam === "recibidas" ? "recibidas" : vistaParam === "anulaciones" && canVerAnulaciones ? "anulaciones" : "por_recibir";
+    vistaParam === "solicitudes" ? "solicitudes" : vistaParam === "recibidas" ? "recibidas" : vistaParam === "anulaciones" && canVerAnulaciones ? "anulaciones" : "por_recibir";
   const [periodo, setPeriodo] = useState<"30" | "90" | "todo">("30");
   const [proveedorId, setProveedorId] = useState("");
   const [busqueda, setBusqueda] = useState("");
@@ -530,7 +533,7 @@ export function RecepcionComprasPage() {
       proveedorId: proveedorId ? Number(proveedorId) : undefined,
       busqueda: busquedaRetrasada || undefined
     },
-    vista !== "anulaciones",
+    vista !== "anulaciones" && vista !== "solicitudes",
     { refetchInterval: 60_000 }
   );
   const resumenQuery = useComprasResumenQuery({ page: 1, limit: 10 });
@@ -611,6 +614,7 @@ export function RecepcionComprasPage() {
         <nav className="mt-6 flex flex-wrap gap-1 border-b border-[var(--color-border-soft)]" aria-label="Vistas de recepción">
           {[
             { clave: "por_recibir" as const, etiqueta: "Por recibir", visible: true },
+            { clave: "solicitudes" as const, etiqueta: porSolicitud ? `De solicitudes de pago (${porSolicitud})` : "De solicitudes de pago", visible: true },
             { clave: "recibidas" as const, etiqueta: "Ya recibidas", visible: true },
             { clave: "anulaciones" as const, etiqueta: "Compras recibidas anuladas", visible: canVerAnulaciones }
           ]
@@ -633,7 +637,9 @@ export function RecepcionComprasPage() {
         </nav>
       </header>
 
-      {vista === "anulaciones" ? (
+      {vista === "solicitudes" ? (
+        <RecepcionSolicitudesPanel canRecibir={canRecibir} canDeshacer={canAnular} />
+      ) : vista === "anulaciones" ? (
         <article className="rounded-xl border border-[var(--color-error)]/25 bg-[var(--color-surface-container-low)] p-5">
           <h2 className="text-lg font-bold">Compras recibidas anuladas</h2>
           <p className="mb-4 mt-1 text-sm text-[var(--color-on-surface-variant)]">

@@ -55,6 +55,7 @@ export const solicitudPagoSchema = z.object({
   estadoEntrega: estadoEntregaSchema,
   notaEntrega: z.string().nullable().optional(),
   motivoAnulacion: z.string().nullable().optional(),
+  paraAlmacen: z.boolean().optional(),
   anuladoAt: z.string().nullable().optional(),
   createdAt: z.string(),
   proveedor: z.object({ id: z.number(), nombre: z.string() }).nullable().optional(),
@@ -166,6 +167,7 @@ export const solicitudPayloadSchema = z.object({
   banco: z.string().nullable().optional(),
   cuenta: z.string().nullable().optional(),
   items: z.array(itemPayloadSchema).min(1, "Agrega al menos un ítem"),
+  paraAlmacen: z.boolean().optional(),
   guardarFirmantes: z.boolean().optional(),
   firmas: z
     .object({
