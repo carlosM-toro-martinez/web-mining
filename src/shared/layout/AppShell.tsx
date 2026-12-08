@@ -129,6 +129,7 @@ export function AppShell() {
       { label: "Stock", icon: Layers3, to: "/inventario/stock", recurso: "inventario.stock" },
       { label: "Reportes", icon: FileBarChart2, to: "/inventario/reportes", recurso: "inventario.reportes" },
       { label: "Contabilidad", icon: Landmark, to: "/inventario/contabilidad", recurso: "inventario.contabilidad" },
+      { label: "Bitácora de ajustes", icon: ClipboardList, to: "/inventario/bitacora-ajustes", recurso: "inventario.bitacora_ajustes" },
       { label: "Importación", icon: UploadCloud, to: "/inventario/importacion", recurso: "inventario.stock", accion: "importar" },
       { label: "Editar stock inicial", icon: PencilLine, to: "/inventario/stock-inicial-editar", recurso: "inventario.stock", accion: "importar" }
     ];

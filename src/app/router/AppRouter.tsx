@@ -20,6 +20,7 @@ import { InventarioImportPage } from "@/pages/inventory/InventarioImportPage";
 import { StockInicialEditorPage } from "@/pages/inventory/StockInicialEditorPage";
 import { InventoryOfflineMonitorPage } from "@/pages/inventory/InventoryOfflineMonitorPage";
 import { AjustesPage } from "@/pages/inventory/AjustesPage";
+import { BitacoraAjustesPage } from "@/pages/inventory/BitacoraAjustesPage";
 import { EppPage } from "@/pages/epp/EppPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { RegisterUserPage } from "@/pages/auth/RegisterUserPage";
@@ -133,6 +134,9 @@ export function AppRouter() {
                 path="/almacen/salidas"
                 element={<Navigate to="/inventario/entregas" replace />}
               />
+            </Route>
+            <Route element={<PermisoRoute recurso="inventario.bitacora_ajustes" />}>
+              <Route path="/inventario/bitacora-ajustes" element={<BitacoraAjustesPage />} />
             </Route>
             <Route element={<PermisoRoute recurso="inventario.vales_historicos" />}>
               <Route path="/inventario/vales-historicos" element={<ValesHistoricosPage />} />

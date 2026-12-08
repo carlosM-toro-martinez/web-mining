@@ -100,6 +100,13 @@ const sections: InventorySection[] = [
         to: "/inventario/reportes",
         recurso: "inventario.reportes",
         icon: FileBarChart2
+      },
+      {
+        title: "Bitácora de ajustes",
+        description: "Qué se ajustó en el inventario, por qué y quién.",
+        to: "/inventario/bitacora-ajustes",
+        recurso: "inventario.bitacora_ajustes",
+        icon: CalendarClock
       }
     ]
   },
