@@ -213,6 +213,7 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
               </div>
               <div className="mt-2 text-right text-sm font-bold">{formatBs(solicitud.total)}</div>
               <p className="text-right text-xs text-[var(--color-on-surface-variant)]">{montoEnLetras(solicitud.total)}</p>
+              {solicitud.destino ? <p className="mt-2 text-xs text-[var(--color-on-surface-variant)]">Destino: {solicitud.destino}</p> : null}
               {solicitud.banco || solicitud.cuenta ? (
                 <p className="mt-2 text-xs text-[var(--color-on-surface-variant)]">
                   {solicitud.banco} {solicitud.cuenta ? `· Cuenta ${solicitud.cuenta}` : ""}

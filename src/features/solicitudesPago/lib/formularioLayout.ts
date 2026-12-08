@@ -151,11 +151,24 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
     false,
     [{ texto: "SOLICITADO POR:", negrita: true }, { texto: ` ${solicitud.solicitadoPor}` }]
   );
-  if (solicitud.cotizacion) {
-    const fCot = fila(15);
+  // Una línea sobre la tabla: la cotización al centro y el destino a la derecha, sobre la columna del total
+  const cotizacion = solicitud.cotizacion?.trim() ?? "";
+  const destino = solicitud.destino?.trim() ?? "";
+  if (cotizacion || destino) {
     // Un texto largo (equipo con varias placas) usa un recuadro más ancho para no salirse
-    const largo = solicitud.cotizacion.length > 24;
-    celda(fCot, largo ? 2 : 3, fCot, largo ? 6 : 4, { fuente: FUENTE, tamano: 11, negrita: true, h: "center", v: "center", bordes: BORDE_TODO }, solicitud.cotizacion);
+    const largo = cotizacion.length > 24;
+    const [desde, hasta]: [number, number] = largo ? (destino ? [1, 5] : [2, 6]) : [3, 4];
+    const textoDestino = `DESTINO: ${destino}`;
+    const fCot = fila(
+      Math.max(
+        15,
+        destino ? altoTexto(textoDestino, anchoUnidades(6, 8), 10, 15) : 0,
+        destino && largo ? altoTexto(cotizacion, anchoUnidades(desde, hasta), 11, 15) : 0
+      )
+    );
+    const recuadro = { fuente: FUENTE, negrita: true, h: "center" as const, v: "center" as const, bordes: BORDE_TODO };
+    if (cotizacion) celda(fCot, desde, fCot, hasta, { ...recuadro, tamano: 11, ajustar: largo && Boolean(destino) }, cotizacion);
+    if (destino) celda(fCot, 6, fCot, 8, { ...recuadro, tamano: 10, ajustar: true }, textoDestino);
   }
 
   // ── Tabla de ítems ──────────────────────────────────────────────────────────
@@ -234,7 +247,7 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
   // El formulario de EMUSA no lleva bloque de firmas: solo sale si se escribió algún nombre
   const conFirmas = empresa === "MARTE" || solicitud.firmas.some((f) => f.nombre.trim());
   if (conFirmas) {
-  fila(30);
+  fila(36);
   const nombreDe = (tipo: TipoFirma) => firmaDe(solicitud, tipo)?.nombre ?? "";
   const cargoDe = (tipo: TipoFirma) => firmaDe(solicitud, tipo)?.cargo ?? "";
   const rotuloDe = (tipo: TipoFirma) => {
@@ -243,28 +256,32 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
     if (tipo === "ADMINISTRADOR") return cargo || ROTULO_FIRMA[tipo];
     return cargo ? `${ROTULO_FIRMA[tipo]} ${cargo}` : ROTULO_FIRMA[tipo];
   };
-  const fNombres = fila(16);
-  const fRotulos = fila(14);
-  const zonas: Array<[TipoFirma, number, number]> = [
-    ["ELABORADO", 2, 4],
-    ["REVISADO", 5, 6],
-    ["VISTO_BUENO", 7, 8]
+  // Dos filas de dos, en el orden en que se firma: Elaboró y Revisó arriba, VºBº y Administración abajo.
+  // Cada una con su línea para firmar a mano, su nombre y su cargo.
+  const parejas: TipoFirma[][] = [
+    ["ELABORADO", "REVISADO"],
+    ["VISTO_BUENO", "ADMINISTRADOR"]
   ];
-  for (const [tipo, c1, c2] of zonas) {
-    celda(fNombres, c1, fNombres, c2, { fuente: FUENTE, tamano: 11, h: "center", v: "center" }, nombreDe(tipo));
-    celda(fRotulos, c1, fRotulos, c2, { fuente: FUENTE, tamano: 10, h: "center", v: "top" }, rotuloDe(tipo));
-  }
-  fila(24);
-  const fAdmin = fila(16);
-  const fAdminRotulo = fila(14);
-  celda(fAdmin, 4, fAdmin, 6, { fuente: FUENTE, tamano: 11, h: "center", v: "center" }, nombreDe("ADMINISTRADOR"));
-  celda(fAdminRotulo, 4, fAdminRotulo, 6, { fuente: FUENTE, tamano: 10, h: "center", v: "top" }, rotuloDe("ADMINISTRADOR"));
+  const columnas: Array<[number, number]> = [
+    [1, 4],
+    [5, 8]
+  ];
+  parejas.forEach((pareja, indice) => {
+    if (indice > 0) fila(34);
+    const fLinea = fila(14);
+    const fNombres = fila(15);
+    const fRotulos = fila(14);
+    pareja.forEach((tipo, i) => {
+      const [c1, c2] = columnas[i]!;
+      celda(fLinea, c1, fLinea, c2, { fuente: FUENTE, tamano: 10, h: "center", v: "bottom" }, "_______________________________");
+      celda(fNombres, c1, fNombres, c2, { fuente: FUENTE, tamano: 11, negrita: true, h: "center", v: "center" }, nombreDe(tipo));
+      celda(fRotulos, c1, fRotulos, c2, { fuente: FUENTE, tamano: 10, h: "center", v: "top" }, rotuloDe(tipo));
+    });
+  });
   }
 
   // ── Pie ─────────────────────────────────────────────────────────────────────
-  fila(20);
-  const fCorreo = fila(14);
-  celda(fCorreo, 0, fCorreo, 3, { fuente: "Angsana New", tamano: 9, negrita: true, h: "left", v: "center" }, "CORREO ELECTRONICO");
+  fila(24);
   for (const copia of copias) {
     const f = fila(13);
     celda(f, 0, f, 3, { fuente: FUENTE, tamano: 8, h: "left", v: "center" }, copia);

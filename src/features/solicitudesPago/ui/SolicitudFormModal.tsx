@@ -89,6 +89,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   const [guardarFirmantes, setGuardarFirmantes] = useState(false);
   const [borradorVista, setBorradorVista] = useState<SolicitudPago | null>(null);
   const [cotizacion, setCotizacion] = useState("");
+  const [destino, setDestino] = useState("");
   const [informeUso, setInformeUso] = useState("");
   const [observaciones, setObservaciones] = useState("");
   const [items, setItems] = useState<ItemForm[]>([itemVacio()]);
@@ -181,6 +182,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setGuardarFirmantes(false);
       setPedidoTexto(solicitud.compraId ? `Pedido vinculado${solicitud.compra?.proveedor?.nombre ? ` · ${solicitud.compra.proveedor.nombre}` : ""}` : "");
       setCotizacion(solicitud.cotizacion ?? "");
+      setDestino(solicitud.destino ?? "");
       setInformeUso(solicitud.informeUso ?? "");
       setObservaciones(solicitud.observaciones ?? "");
       setItems(
@@ -217,6 +219,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setPedidoTexto("");
       setRellenoPorPedido({ beneficiario: false, items: false });
       setCotizacion("");
+      setDestino("");
       setInformeUso("");
       setObservaciones("");
       setItems([itemVacio()]);
@@ -298,6 +301,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     setCuenta("");
     setProveedorId(null);
     setCotizacion("");
+    setDestino("");
     setInformeUso("");
     setObservaciones("");
     setItems([itemVacio()]);
@@ -391,6 +395,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       fecha: `${fechaIso}T00:00:00.000Z`,
       solicitadoPor: solicitadoPor.trim(),
       cotizacion: cotizacion.trim() || null,
+      destino: destino.trim() || null,
       informeUso: informeUso.trim() || null,
       observaciones: observaciones.trim() || null,
       total: lineas.reduce((suma, linea) => suma + linea.total, 0),
@@ -426,6 +431,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       numero: Number.isInteger(numeroEntero) && numeroEntero > 0 ? numeroEntero : undefined,
       solicitadoPor: solicitadoPor.trim(),
       cotizacion: cotizacion.trim() || null,
+      destino: destino.trim() || null,
       informeUso: informeUso.trim() || null,
       observaciones: observaciones.trim() || null,
       proveedorId,
@@ -470,9 +476,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       role="dialog"
       aria-modal="true"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !guardando) onClose();
-      }}
+      // Sin cierre al hacer clic afuera: se perdía todo lo escrito. Se cierra con la X, Cancelar o Esc.
     >
       <div className="relative max-h-[94vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-[var(--color-surface-container-high)] p-6 shadow-lg">
         <button
@@ -570,6 +574,10 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
             <div>
               <label className={labelClassName}>Cotización Nº</label>
               <input value={cotizacion} onChange={(e) => setCotizacion(e.target.value)} className={inputClassName} />
+            </div>
+            <div className="sm:col-span-4">
+              <label className={labelClassName}>Destino</label>
+              <input value={destino} onChange={(e) => setDestino(e.target.value)} maxLength={120} placeholder="Para dónde es lo que se compra" className={inputClassName} />
             </div>
             {cuentasProveedor.length > 0 ? (
               <div className="sm:col-span-4">

@@ -24,8 +24,12 @@ interface PropsPdf {
 
 // Muestra un PDF tal como saldrá impreso, sin guardar ni descargar nada hasta que se pida.
 export function VistaPreviaPdfModal({ fuente, onClose }: PropsPdf) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState(false);
+  // El PDF generado se guarda junto a su fuente: la ventana no se desmonta al cerrarse y, si
+  // quedara la dirección anterior (ya descartada), el visor a veces se quedaba en blanco
+  const [generado, setGenerado] = useState<{ fuente: FuenteVistaPrevia; url: string | null } | null>(null);
+  const actual = generado && generado.fuente === fuente ? generado : null;
+  const url = actual?.url ?? null;
+  const error = actual !== null && actual.url === null;
   const marco = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -33,11 +37,9 @@ export function VistaPreviaPdfModal({ fuente, onClose }: PropsPdf) {
     let direccion: string | null = null;
     try {
       direccion = URL.createObjectURL(fuente.generar().output("blob"));
-      setUrl(direccion);
-      setError(false);
+      setGenerado({ fuente, url: direccion });
     } catch {
-      setUrl(null);
-      setError(true);
+      setGenerado({ fuente, url: null });
     }
     return () => {
       if (direccion) URL.revokeObjectURL(direccion);
@@ -102,7 +104,7 @@ export function VistaPreviaPdfModal({ fuente, onClose }: PropsPdf) {
           {error ? (
             <p className="py-10 text-center text-sm text-red-500">No se pudo generar la vista previa.</p>
           ) : url ? (
-            <iframe ref={marco} title={`${fuente.titulo} (PDF)`} src={url} className="h-full w-full rounded bg-white" />
+            <iframe key={url} ref={marco} title={`${fuente.titulo} (PDF)`} src={url} className="h-full w-full rounded bg-white" />
           ) : (
             <p className="py-10 text-center text-sm text-[var(--color-on-surface-variant)]">Generando vista previa...</p>
           )}
