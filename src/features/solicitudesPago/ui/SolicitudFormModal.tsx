@@ -207,6 +207,26 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     const usadas = new Set(items.flatMap((item) => (item.tipo === "DOCUMENTO" ? item.lineas.map((l) => l.pedidoLineaId) : [])));
     return disponibles.filter((d) => d.proveedor?.id === proveedorId && d.libre > 0 && !usadas.has(d.id));
   }, [disponibles, items, proveedorId]);
+  // Cotizaciones hechas a proveedores que todavía tienen cosas por comprar (ya aprobadas)
+  const cotizacionesQuery = useQuery({
+    queryKey: ["pedidos-locales", "cotizaciones", "para-solicitud"],
+    queryFn: () => pedidosApi.cotizaciones(),
+    enabled: isOpen && empresa === "MARTE" && !editando,
+    staleTime: 0,
+    retry: false
+  });
+  const cotizacionesAbiertas = useMemo(() => {
+    const usadas = new Set(items.flatMap((item) => (item.tipo === "DOCUMENTO" ? item.lineas.map((l) => l.pedidoLineaId) : [])));
+    return (cotizacionesQuery.data ?? [])
+      .map((c) => {
+        const lineas = c.lineas.flatMap((l) => {
+          const d = l.pedidoLineaId ? disponibles.find((x) => x.id === l.pedidoLineaId) : undefined;
+          return d && d.libre > 0 && !usadas.has(d.id) ? [{ cot: l, d }] : [];
+        });
+        return { cot: c, lineas };
+      })
+      .filter((x) => x.lineas.length > 0);
+  }, [cotizacionesQuery.data, disponibles, items]);
   const agregarDelProveedor = () =>
     setItems((actuales) => {
       const documento: ItemForm = {
@@ -379,6 +399,41 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     setBanco(elegido.banco ?? "");
     setCuenta(elegido.cuenta ?? "");
     setProveedorId(elegido.proveedorId);
+  }
+
+  // Elegir una cotización llena el proveedor y arma la factura con lo cotizado: solo faltan los precios
+  function elegirCotizacion(indice: number) {
+    const abierta = cotizacionesAbiertas[indice];
+    if (!abierta) return;
+    const { cot, lineas } = abierta;
+    if (proveedorId && proveedorId !== cot.proveedor.id) {
+      showError("Esa cotización es de otro proveedor. Una solicitud se paga a un solo beneficiario.");
+      return;
+    }
+    if (!proveedorId) {
+      setBeneficiario(cot.proveedor.nombre);
+      setNit(cot.proveedor.nit ?? "");
+      setProveedorId(cot.proveedor.id);
+    }
+    const codigo = `COT-${String(cot.numero).padStart(4, "0")}/${cot.anio}`;
+    setCotizacion((actual) => (actual.includes(codigo) ? actual : actual ? `${actual}, ${codigo}` : codigo));
+    const documento: ItemForm = {
+      ...documentoVacio(),
+      lineas: lineas.map(({ cot: l, d }) => ({
+        pedidoLineaId: d.id,
+        descripcion: d.descripcion,
+        unidad: d.unidad,
+        pedidoNumero: d.pedido.numero,
+        area: d.pedido.area.nombre,
+        solicitante: d.pedido.solicitante.nombre,
+        cantidad: String(Math.min(l.cantidad, d.libre)),
+        monto: ""
+      }))
+    };
+    setItems((actuales) => {
+      const vacia = actuales.length === 1 && actuales[0]!.tipo === "LIBRE" && !actuales[0]!.descripcion.trim() && !actuales[0]!.precioUnit;
+      return vacia ? [documento] : [...actuales, documento];
+    });
   }
 
   function quitarPedido(texto: string) {
@@ -694,6 +749,29 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
               <input value={solicitadoPor} onChange={(e) => setSolicitadoPor(e.target.value)} className={inputClassName} />
             </div>
           </div>
+
+          {cotizacionesAbiertas.length > 0 ? (
+            <div className="space-y-2 rounded-xl border-2 border-[var(--color-success)] p-3">
+              <p className="text-sm font-bold text-[var(--color-success)]">Elige una cotización y se llena todo: proveedor y lo cotizado. Solo falta poner los precios.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {cotizacionesAbiertas.map(({ cot, lineas }, indice) => (
+                  <button
+                    key={cot.id}
+                    type="button"
+                    onClick={() => elegirCotizacion(indice)}
+                    className="rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2 text-left text-sm hover:border-[var(--color-success)]"
+                  >
+                    <span className="block font-bold">
+                      COT-{String(cot.numero).padStart(4, "0")}/{cot.anio} · {cot.proveedor.nombre}
+                    </span>
+                    <span className="block text-xs text-[var(--color-on-surface-variant)]">
+                      {lineas.length} {lineas.length === 1 ? "cosa" : "cosas"} por pagar{lineas.length < cot.lineas.length ? ` (de ${cot.lineas.length} cotizadas)` : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div>
             <label className={labelClassName}>Pedido de compra relacionado (opcional)</label>
