@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronRight, ClipboardList, CloudOff, Filter, Hourglass, PencilLine, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import type { Pedido, Vista } from "@/features/pedidosLocales/api";
-import { useContextoPedidos, useListaPedidos } from "@/features/pedidosLocales/hooks";
+import { useCatalogoPedidos, useContextoPedidos, useListaPedidos } from "@/features/pedidosLocales/hooks";
 import { leerGuardado, quitarDeCola, sincronizarPedidos, useColaPedidos, useEnLinea, type PedidoEnCola } from "@/features/pedidosLocales/offline";
 import { ASPECTO_PEDIDO, Chip, aspectoLinea, aspectoPedido, cantidadTexto, cuando, numeroPedido, type Aspecto } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
@@ -47,6 +47,8 @@ export function PedidosLocalesPage() {
 
   const lista = useListaPedidos({ vista, q: qDiferida || undefined, areaId, desde: desde || undefined, hasta: hasta || undefined }, Boolean(c?.puedeUsar));
   const porAprobar = useListaPedidos({ vista: "por_aprobar" }, Boolean(c?.puedeAprobar));
+  // Con solo abrir el módulo con internet, el catálogo ya queda en el teléfono para pedir sin señal
+  useCatalogoPedidos(Boolean(c?.puedeUsar));
 
   useEffect(() => {
     void leerGuardado(`borrador:${user?.id ?? 0}`).then((g) => setHayBorrador(Boolean(g)));
