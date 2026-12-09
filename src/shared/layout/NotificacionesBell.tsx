@@ -93,7 +93,7 @@ export function NotificacionesBell() {
       </button>
 
       {abierto ? (
-        <div className="absolute right-0 z-50 mt-2 w-[min(380px,calc(100vw-24px))] overflow-hidden rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container)] shadow-2xl">
+        <div className="fixed inset-x-3 top-16 z-50 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[380px] rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container)] shadow-2xl">
           <div className="flex items-center justify-between border-b border-[var(--color-border-soft)] px-4 py-3">
             <h3 className="font-headline text-sm font-bold">Notificaciones</h3>
             <div className="flex items-center gap-3">

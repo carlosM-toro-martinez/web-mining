@@ -112,6 +112,7 @@ export const lineaPorComprarSchema = z.object({
   unidad: z.string(),
   producto: productoCatalogoSchema.nullable(),
   proveedor: z.object({ id: z.number(), nombre: z.string() }).nullable().default(null),
+  cotizada: z.array(z.object({ numero: z.number(), anio: z.number(), proveedorId: z.number() })).default([]),
   aprobada: z.number(),
   comprado: z.number(),
   libre: z.number(),

@@ -5,10 +5,12 @@ import { ArrowLeft, FileDown, FileText, Search } from "lucide-react";
 import { pedidosApi, type Cotizacion } from "@/features/pedidosLocales/api";
 import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { codigoCotizacion, descargarCotizacionPdf } from "@/features/pedidosLocales/cotizacionPdf";
+import { descargarCotizacionExcel } from "@/features/pedidosLocales/cotizacionExcel";
 import { cantidadTexto, cuando, numeroPedido } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
+const yaCotizadaA = (l: { cotizada: { proveedorId: number }[] }, proveedorId: number) => l.cotizada.some((c) => c.proveedorId === proveedorId);
 const normalizar = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export function CotizacionesPage() {
@@ -29,10 +31,22 @@ export function CotizacionesPage() {
     if (!proveedor) return;
     setMarcadas((actual) => {
       const siguiente = new Set(actual);
-      for (const l of lineas) if (l.proveedor?.id === proveedor.id) siguiente.add(l.id);
+      for (const l of lineas) if (l.proveedor?.id === proveedor.id && !yaCotizadaA(l, proveedor.id)) siguiente.add(l.id);
       return siguiente;
     });
   }, [proveedor, lineas]);
+
+  // Proveedores elegidos al aprobar, con lo que todavía no se les cotizó
+  const sugeridos = useMemo(() => {
+    const mapa = new Map<number, { id: number; nombre: string; pendientes: number }>();
+    for (const l of lineas) {
+      if (!l.proveedor || yaCotizadaA(l, l.proveedor.id)) continue;
+      const m = mapa.get(l.proveedor.id) ?? { id: l.proveedor.id, nombre: l.proveedor.nombre, pendientes: 0 };
+      m.pendientes += 1;
+      mapa.set(l.proveedor.id, m);
+    }
+    return [...mapa.values()].sort((a, b) => b.pendientes - a.pendientes);
+  }, [lineas]);
 
   const visibles = useMemo(() => {
     const q = normalizar(buscar.trim());
@@ -55,8 +69,9 @@ export function CotizacionesPage() {
     setGenerando(true);
     try {
       const cot = await pedidosApi.crearCotizacion({ proveedorId: proveedor.id, lineaIds: ids, nota: nota.trim() || null });
+      descargarCotizacionExcel(cot);
       descargarCotizacionPdf(cot);
-      showSuccess(`Cotización ${codigoCotizacion(cot)} lista. Se descargó el PDF.`);
+      showSuccess(`Cotización ${codigoCotizacion(cot)} lista. Se descargaron el Excel y el PDF.`);
       setMarcadas(new Set());
       setNota("");
       await Promise.all([qc.invalidateQueries({ queryKey: ["pedidos-locales"] }), qc.invalidateQueries({ queryKey: ["pedidosLocales"] })]);
@@ -78,6 +93,26 @@ export function CotizacionesPage() {
       </header>
 
       <div className="space-y-3 rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-4">
+        {sugeridos.length > 0 ? (
+          <div className="space-y-1.5">
+            <p className="text-sm font-semibold">Proveedores de lo aprobado que aún no se cotiza</p>
+            <div className="flex flex-wrap gap-2">
+              {sugeridos.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setProveedor({ id: s.id, nombre: s.nombre })}
+                  className={`rounded-xl border px-3 py-2 text-left text-sm ${proveedor?.id === s.id ? "border-[var(--color-primary)] bg-[color-mix(in_srgb,var(--color-primary)_12%,transparent)] font-bold" : "border-[var(--color-outline-variant)] hover:border-[var(--color-primary)]"}`}
+                >
+                  <span className="block font-semibold leading-snug">{s.nombre}</span>
+                  <span className="block text-xs text-[var(--color-on-surface-variant)]">
+                    {s.pendientes} {s.pendientes === 1 ? "cosa por cotizar" : "cosas por cotizar"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <ElegirProveedor valor={proveedor} onChange={setProveedor} />
         <label className="flex items-center gap-2 rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2">
           <Search size={17} className="text-[var(--color-on-surface-variant)]" />
@@ -103,6 +138,11 @@ export function CotizacionesPage() {
                     Pedido {numeroPedido(l.pedido.numero)} · {l.pedido.area.nombre} · {l.pedido.solicitante.nombre}
                     {l.proveedor ? ` · Comprar a: ${l.proveedor.nombre}` : ""}
                   </span>
+                  {l.cotizada.length > 0 ? (
+                    <span className="mt-0.5 inline-block rounded-md bg-[color-mix(in_srgb,var(--color-warning)_20%,transparent)] px-1.5 py-0.5 text-xs font-semibold">
+                      Ya cotizada: {l.cotizada.map((c) => `COT-${String(c.numero).padStart(4, "0")}/${c.anio}`).join(", ")}
+                    </span>
+                  ) : null}
                 </span>
               </label>
             </li>
@@ -117,7 +157,7 @@ export function CotizacionesPage() {
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-primary)] px-6 py-3.5 text-base font-bold text-[var(--color-on-primary)] shadow-lg disabled:opacity-40"
         >
           <FileDown size={20} />
-          {generando ? "Preparando…" : !proveedor ? "Elige el proveedor" : marcadas.size === 0 ? "Marca lo que quieres cotizar" : `Hacer cotización en PDF (${marcadas.size})`}
+          {generando ? "Preparando…" : !proveedor ? "Elige el proveedor" : marcadas.size === 0 ? "Marca lo que quieres cotizar" : `Hacer cotización en Excel y PDF (${marcadas.size})`}
         </button>
       </div>
 
@@ -137,9 +177,14 @@ export function CotizacionesPage() {
                 {c.lineas.length} {c.lineas.length === 1 ? "cosa" : "cosas"} · {c.creadoPor.nombre} · {cuando(c.creadoEn)}
               </p>
             </div>
-            <button type="button" onClick={() => descargarCotizacionPdf(c)} className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-2 text-sm font-semibold hover:border-[var(--color-primary)]">
-              <FileDown size={16} /> PDF
-            </button>
+            <div className="flex shrink-0 gap-1.5">
+              <button type="button" onClick={() => descargarCotizacionExcel(c)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-2 text-sm font-semibold hover:border-[var(--color-primary)]">
+                <FileDown size={16} /> Excel
+              </button>
+              <button type="button" onClick={() => descargarCotizacionPdf(c)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-2 text-sm font-semibold hover:border-[var(--color-primary)]">
+                <FileDown size={16} /> PDF
+              </button>
+            </div>
           </article>
         ))}
       </div>
