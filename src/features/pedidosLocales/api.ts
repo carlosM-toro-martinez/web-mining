@@ -124,6 +124,18 @@ export const lineaPorComprarSchema = z.object({
 });
 export type LineaPorComprar = z.infer<typeof lineaPorComprarSchema>;
 
+export const cotizacionSchema = z.object({
+  id: z.string(),
+  anio: z.number(),
+  numero: z.number(),
+  creadoEn: z.string(),
+  nota: z.string().nullable(),
+  proveedor: z.object({ id: z.number(), nombre: z.string(), nit: z.string().nullable(), contacto: z.string().nullable(), lugar: z.string().nullable() }),
+  creadoPor: personaSchema,
+  lineas: z.array(z.object({ id: z.string(), orden: z.number(), descripcion: z.string(), unidad: z.string(), cantidad: z.number(), pedidoLineaId: z.string().nullable() }))
+});
+export type Cotizacion = z.infer<typeof cotizacionSchema>;
+
 const dato = <T extends z.ZodTypeAny>(schema: T) => z.object({ data: schema });
 
 export const pedidosApi = {
@@ -147,6 +159,16 @@ export const pedidosApi = {
       schema: dato(z.object({ proveedores: z.array(z.object({ id: z.number(), nombre: z.string(), nit: z.string().nullable() })) })),
       config: { params: q.trim() ? { q: q.trim() } : {} }
     }).then((r) => r.data.proveedores),
+  crearProveedor: (nombre: string, nit: string | null) =>
+    postRequest({
+      url: `${BASE}/proveedores`,
+      body: { nombre, nit },
+      schema: dato(z.object({ id: z.number(), nombre: z.string(), nit: z.string().nullable(), yaExistia: z.boolean() }))
+    }).then((r) => r.data),
+  cotizaciones: () =>
+    getRequest({ url: `${BASE}/cotizaciones`, schema: dato(z.object({ cotizaciones: z.array(cotizacionSchema) })) }).then((r) => r.data.cotizaciones),
+  crearCotizacion: (payload: { proveedorId: number; lineaIds: string[]; nota?: string | null }) =>
+    postRequest({ url: `${BASE}/cotizaciones`, body: payload, schema: dato(cotizacionSchema) }).then((r) => r.data),
   revisar: (id: string, lineas: { id: string; accion: "APROBAR" | "RECHAZAR"; cantidad?: number; motivo?: string | null; proveedorId?: number | null }[]) =>
     postRequest({ url: `${BASE}/${id}/revision`, body: { lineas }, schema: dato(pedidoSchema) }).then((r) => r.data),
   porComprar: (excluirSolicitudId?: string) =>

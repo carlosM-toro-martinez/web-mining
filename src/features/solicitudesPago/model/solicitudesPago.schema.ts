@@ -172,7 +172,9 @@ export const beneficiariosResponseSchema = z.object({
 export const asignacionPayloadSchema = z.object({
   pedidoLineaId: z.string().min(1),
   cantidad: z.number().positive("La cantidad debe ser mayor a cero"),
-  montoBs: z.number().min(0, "El monto no puede ser negativo")
+  montoBs: z.number().min(0, "El monto no puede ser negativo"),
+  // «Es todo lo que había»: lo que falta de esta línea ya no se comprará
+  cerrarFaltante: z.boolean().optional()
 });
 
 export const itemPayloadSchema = z

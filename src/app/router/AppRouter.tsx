@@ -68,6 +68,7 @@ import { OrganigramaPage } from "@/pages/tareas/OrganigramaPage";
 import { TareasAreasPage } from "@/pages/tareas/TareasAreasPage";
 import { EppRoute } from "@/app/router/guards/EppRoute";
 import { PedidosLocalesRoute } from "@/app/router/guards/PedidosLocalesRoute";
+import { CotizacionesPage } from "@/pages/pedidosLocales/CotizacionesPage";
 import { PedidosLocalesPage } from "@/pages/pedidosLocales/PedidosLocalesPage";
 import { PedidoFormPage } from "@/pages/pedidosLocales/PedidoFormPage";
 import { PedidoDetallePage } from "@/pages/pedidosLocales/PedidoDetallePage";
@@ -127,6 +128,7 @@ export function AppRouter() {
           {/* Pedidos locales: jefes de área (por ser jefes) y permisos del módulo; funciona sin internet */}
           <Route element={<PedidosLocalesRoute />}>
             <Route path="/pedidos-locales" element={<PedidosLocalesPage />} />
+            <Route path="/pedidos-locales/cotizaciones" element={<CotizacionesPage />} />
             <Route path="/pedidos-locales/nuevo" element={<PedidoFormPage />} />
             <Route path="/pedidos-locales/:id" element={<PedidoDetallePage />} />
             <Route path="/pedidos-locales/:id/editar" element={<PedidoFormPage />} />

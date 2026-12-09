@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ChevronRight, ClipboardList, CloudOff, Filter, Hourglass, PencilLine, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, ClipboardList, CloudOff, FileText, Filter, Hourglass, PencilLine, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import type { Pedido, Vista } from "@/features/pedidosLocales/api";
 import { useCatalogoPedidos, useContextoPedidos, useListaPedidos } from "@/features/pedidosLocales/hooks";
@@ -88,6 +88,14 @@ export function PedidosLocalesPage() {
           <h1 className="text-2xl font-bold">Pedidos locales</h1>
           <p className="text-sm text-[var(--color-on-surface-variant)]">Pide lo que necesita tu área y sigue en qué está.</p>
         </div>
+        {c?.puedeAprobar ? (
+          <Link
+            to="/pedidos-locales/cotizaciones"
+            className="flex items-center gap-2 rounded-2xl border-2 border-[var(--color-primary)] px-4 py-3 text-base font-bold text-[var(--color-primary)]"
+          >
+            <FileText size={20} /> Cotizaciones
+          </Link>
+        ) : null}
         {puedePedir ? (
           <Link
             to="/pedidos-locales/nuevo"

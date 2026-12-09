@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { campanitaSilenciada, silenciarCampanita, sonarCampanita } from "@/shared/lib/campanita";
 import { useNavigate } from "react-router-dom";
+import { useToast } from "@/shared/ui/toast/ToastProvider";
 import { Bell, BellOff, BellRing, CheckCheck, Volume2, VolumeX, ClipboardCheck, CornerUpLeft, MessageSquare, Send, ListTodo } from "lucide-react";
 import {
   useLeerNotificacionMutation,
@@ -28,6 +29,7 @@ function hace(iso: string) {
 
 export function NotificacionesBell() {
   const navigate = useNavigate();
+  const { showSuccess } = useToast();
   const consulta = useNotificacionesQuery();
   const leer = useLeerNotificacionMutation();
   const leerTodas = useLeerTodasNotificacionesMutation();
@@ -58,16 +60,31 @@ export function NotificacionesBell() {
   useEffect(() => {
     if (!consulta.data) return;
     const previo = anterior.current;
-    if ((previo === null && noLeidas > 0) || (previo !== null && noLeidas > previo)) sonarCampanita();
+    if ((previo === null && noLeidas > 0) || (previo !== null && noLeidas > previo)) {
+      sonarCampanita();
+      avisarQueSuena();
+    }
     anterior.current = noLeidas;
   }, [consulta.data, noLeidas]);
 
+  // Siempre que suena, también se dice POR QUÉ: un mensaje con lo que está sin leer
+  const sinLeer = useRef<string[]>([]);
+  sinLeer.current = items.filter((n) => !n.leida).map((n) => n.titulo);
+  const avisarQueSuena = () => {
+    const t = sinLeer.current;
+    if (t.length === 0) return;
+    showSuccess(`🔔 ${t.length === 1 ? "Tienes 1 aviso sin leer" : `Tienes ${t.length} avisos sin leer`}: «${t[0]}»${t.length > 1 ? ` y ${t.length - 1} más` : ""}.`, 12_000);
+  };
   // Si hay avisos sin leer, vuelve a sonar cada 5 minutos hasta que se atiendan
   const hayPendientes = noLeidas > 0;
   useEffect(() => {
     if (!hayPendientes) return;
-    const t = window.setInterval(() => sonarCampanita(), 5 * 60_000);
+    const t = window.setInterval(() => {
+      sonarCampanita();
+      avisarQueSuena();
+    }, 5 * 60_000);
     return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hayPendientes]);
 
   return (

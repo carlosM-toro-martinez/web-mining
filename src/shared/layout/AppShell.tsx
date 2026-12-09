@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { NotificacionesBell } from "@/shared/layout/NotificacionesBell";
+import { RecordatorioAprobar } from "@/shared/layout/RecordatorioAprobar";
 import { ConexionBarra, EstadoConexion, useBarraConexionVisible } from "@/shared/layout/ConexionBarra";
 import { useTiempoReal } from "@/shared/lib/tiempoReal";
 import type { LucideIcon } from "lucide-react";
@@ -822,6 +823,7 @@ export function AppShell() {
         </div>
       </header>
 
+      <RecordatorioAprobar />
       {barraConexion ? <ConexionBarra className={isSidebarCollapsed ? "left-0 lg:left-20" : "left-0 lg:left-64"} /> : null}
 
       <main

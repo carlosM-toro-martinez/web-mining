@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, X } from "lucide-react";
 
 export interface SearchSelectOption {
@@ -25,6 +25,8 @@ interface SearchSelectProps {
   filterLocally?: boolean;
   loading?: boolean;
   emptyText?: string;
+  // Algo fijo al final de la lista (por ejemplo «crear nuevo»)
+  footer?: ReactNode;
   // Muestra una X para vaciar el campo
   clearable?: boolean;
   maxVisible?: number;
@@ -50,6 +52,7 @@ export function SearchSelect({
   filterLocally = true,
   loading = false,
   emptyText = "Sin resultados.",
+  footer,
   clearable = true,
   maxVisible = 30,
   inputClassName,
@@ -186,6 +189,11 @@ export function SearchSelect({
               </button>
             ))
           )}
+          {footer && !loading ? (
+            <div onMouseDown={(event) => event.preventDefault()} className="border-t border-[var(--color-border-soft)]">
+              {footer}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

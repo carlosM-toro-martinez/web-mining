@@ -15,6 +15,8 @@ export interface LineaDocumento {
   solicitante: string;
   cantidad: string;
   monto: string;
+  // El proveedor no tiene más: lo que falta no se comprará
+  cerrarFaltante?: boolean;
 }
 
 const inputClassName =
@@ -166,6 +168,14 @@ export function DocumentoPedidos({
                   <p className={`mt-0.5 text-[11px] ${excede ? "font-semibold text-[var(--color-error)]" : "text-[var(--color-on-surface-variant)]"}`}>
                     {excede ? `Máximo ${cant(maximo)}` : `Faltan comprar ${cant(maximo)}`}
                   </p>
+                  {cantidad > 0 && cantidad < maximo - 0.0001 ? (
+                    <label className="mt-1 flex cursor-pointer items-start gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--color-warning)_16%,transparent)] px-2 py-1 text-[11px] font-semibold">
+                      <input type="checkbox" className="mt-0.5" checked={Boolean(l.cerrarFaltante)} onChange={(e) => cambiar(i, { cerrarFaltante: e.target.checked })} />
+                      <span>
+                        Es todo lo que había: no comprar los {cant(Math.round((maximo - cantidad) * 100) / 100)} que faltan. A quien lo pidió se le avisa que llegará incompleto.
+                      </span>
+                    </label>
+                  ) : null}
                 </div>
                 <div className="col-span-6 sm:col-span-3">
                   <input

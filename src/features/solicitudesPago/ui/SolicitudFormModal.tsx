@@ -201,6 +201,30 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     [disponibles, items]
   );
   const hayDocumentos = items.some((item) => item.tipo === "DOCUMENTO");
+  // Lo aprobado para el proveedor elegido que todavía no está en ningún documento de esta solicitud
+  const delProveedor = useMemo(() => {
+    if (!proveedorId) return [];
+    const usadas = new Set(items.flatMap((item) => (item.tipo === "DOCUMENTO" ? item.lineas.map((l) => l.pedidoLineaId) : [])));
+    return disponibles.filter((d) => d.proveedor?.id === proveedorId && d.libre > 0 && !usadas.has(d.id));
+  }, [disponibles, items, proveedorId]);
+  const agregarDelProveedor = () =>
+    setItems((actuales) => {
+      const documento: ItemForm = {
+        ...documentoVacio(),
+        lineas: delProveedor.map((d) => ({
+          pedidoLineaId: d.id,
+          descripcion: d.descripcion,
+          unidad: d.unidad,
+          pedidoNumero: d.pedido.numero,
+          area: d.pedido.area.nombre,
+          solicitante: d.pedido.solicitante.nombre,
+          cantidad: String(d.libre),
+          monto: ""
+        }))
+      };
+      const vacia = actuales.length === 1 && actuales[0]!.tipo === "LIBRE" && !actuales[0]!.descripcion.trim() && !actuales[0]!.precioUnit;
+      return vacia ? [documento] : [...actuales, documento];
+    });
   const opcionesBeneficiario = useMemo<SearchSelectOption[]>(
     () =>
       (beneficiarios.data?.data ?? []).map((b, indice) => ({
@@ -585,7 +609,8 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
               pedidos: item.lineas.map((l) => ({
                 pedidoLineaId: l.pedidoLineaId,
                 cantidad: Math.round(aNumero(l.cantidad) * 100) / 100,
-                montoBs: Math.round(aNumero(l.monto) * 100) / 100
+                montoBs: Math.round(aNumero(l.monto) * 100) / 100,
+                ...(l.cerrarFaltante ? { cerrarFaltante: true } : {})
               })),
               cantidad: 1,
               precioUnit: totalDocumento(item.lineas),
@@ -789,6 +814,18 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
                 </button>
               </div>
             </div>
+            {delProveedor.length > 0 ? (
+              <button
+                type="button"
+                onClick={agregarDelProveedor}
+                className="mb-2 flex w-full items-center gap-2 rounded-lg border-2 border-dashed border-[var(--color-success)] px-3 py-2 text-left text-sm font-semibold text-[var(--color-success)]"
+              >
+                <ClipboardList size={16} className="shrink-0" />
+                <span>
+                  Hay {delProveedor.length} {delProveedor.length === 1 ? "cosa aprobada" : "cosas aprobadas"} para este proveedor. Toca para agregarlas en una factura: solo falta poner cantidades y montos reales.
+                </span>
+              </button>
+            ) : null}
             {hayDocumentos ? (
               <p className="mb-2 text-xs text-[var(--color-on-surface-variant)]">
                 Cada documento es una factura o cotización: elige lo aprobado que paga y cuánto cuesta cada cosa. Lo de pedidos va a almacén;
