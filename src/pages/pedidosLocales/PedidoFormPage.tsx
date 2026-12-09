@@ -12,7 +12,7 @@ import {
   leerGuardado,
   nuevoClienteId,
   pedidosDb,
-  sincronizarPedidos,
+  enviarPendientesAhora,
   useEnLinea
 } from "@/features/pedidosLocales/offline";
 import { UNIDADES, cantidadTexto } from "@/features/pedidosLocales/ui";
@@ -198,7 +198,7 @@ export function PedidoFormPage() {
       if (modo === "nuevo") await borrarGuardado(claveBorrador);
       // (un guardado automático pendiente ya no escribe: enviandoRef)
 
-      const r = await sincronizarPedidos();
+      const r = await enviarPendientesAhora();
       const enviado = r.enviados.find((e) => e.clienteId === clienteId);
       if (enviado) {
         showSuccess("¡Pedido enviado! Te avisaremos cuando lo revisen.");

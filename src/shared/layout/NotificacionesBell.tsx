@@ -62,6 +62,14 @@ export function NotificacionesBell() {
     anterior.current = noLeidas;
   }, [consulta.data, noLeidas]);
 
+  // Si hay avisos sin leer, vuelve a sonar cada 5 minutos hasta que se atiendan
+  const hayPendientes = noLeidas > 0;
+  useEffect(() => {
+    if (!hayPendientes) return;
+    const t = window.setInterval(() => sonarCampanita(), 5 * 60_000);
+    return () => window.clearInterval(t);
+  }, [hayPendientes]);
+
   return (
     <div ref={caja} className="relative">
       <button

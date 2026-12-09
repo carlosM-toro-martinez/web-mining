@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { NotificacionesBell } from "@/shared/layout/NotificacionesBell";
+import { ConexionBarra, EstadoConexion, useBarraConexionVisible } from "@/shared/layout/ConexionBarra";
+import { useTiempoReal } from "@/shared/lib/tiempoReal";
 import type { LucideIcon } from "lucide-react";
 import {
   ChartColumn,
@@ -67,6 +69,8 @@ export function AppShell() {
   // Pedidos locales: lo ven los jefes de área y quien tenga permisos del módulo
   const pedidosContexto = useContextoPedidos();
   const pedidosSinEnviar = useColaPedidos(user?.id ?? null).length;
+  const barraConexion = useBarraConexionVisible();
+  useTiempoReal(Boolean(user));
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isInventoryExpanded, setIsInventoryExpanded] = useState(false);
@@ -792,6 +796,7 @@ export function AppShell() {
           <button className="p-2 text-[var(--color-on-surface-variant)] transition-colors hover:text-[var(--color-primary)]">
             <RefreshCw size={18} />
           </button>
+          <EstadoConexion />
           <NotificacionesBell />
           <div className="mx-1 hidden h-6 w-px bg-[var(--color-border-soft)] sm:block" />
           <button
@@ -817,8 +822,10 @@ export function AppShell() {
         </div>
       </header>
 
+      {barraConexion ? <ConexionBarra className={isSidebarCollapsed ? "left-0 lg:left-20" : "left-0 lg:left-64"} /> : null}
+
       <main
-        className={`min-h-screen px-4 pb-56 pt-24 transition-all duration-300 lg:px-8 ${
+        className={`min-h-screen px-4 pb-56 ${barraConexion ? "pt-40 sm:pt-32" : "pt-24"} transition-all duration-300 lg:px-8 ${
           isSidebarCollapsed ? "lg:ml-20" : "lg:ml-64"
         }`}
       >

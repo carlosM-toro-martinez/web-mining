@@ -4,6 +4,7 @@ import { ArrowLeft, Ban, Check, CheckCheck, FileDown, PencilLine, StickyNote, X,
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { pedidosApi, type LineaPedido } from "@/features/pedidosLocales/api";
 import { useAccionPedido, useContextoPedidos, useDetallePedido } from "@/features/pedidosLocales/hooks";
+import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { descargarPedidoPdf } from "@/features/pedidosLocales/pdf";
 import { CaminoPedido, Chip, aspectoLinea, aspectoPedido, cantidadTexto, cuando, dia, fechaHora, numeroPedido } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
@@ -14,6 +15,7 @@ interface Decision {
   accion: "APROBAR" | "RECHAZAR";
   cantidad: string;
   motivo: string;
+  proveedor?: ProveedorElegido | null;
 }
 
 export function PedidoDetallePage() {
@@ -75,7 +77,7 @@ export function PedidoDetallePage() {
         const cant = Number(d.cantidad.replace(",", "."));
         if (!(cant > 0)) return showError(`"${l.descripcion}": la cantidad aprobada debe ser mayor a cero.`);
         if (cant > l.cantidad) return showError(`"${l.descripcion}": no se puede aprobar más de lo pedido (${cantidadTexto(l.cantidad)}).`);
-        lineas.push({ id: l.id, accion: "APROBAR" as const, cantidad: Math.round(cant * 100) / 100 });
+        lineas.push({ id: l.id, accion: "APROBAR" as const, cantidad: Math.round(cant * 100) / 100, proveedorId: d.proveedor?.id ?? null });
       } else {
         if (d.motivo.trim().length < 3) return showError(`"${l.descripcion}": escribe por qué se rechaza.`);
         lineas.push({ id: l.id, accion: "RECHAZAR" as const, motivo: d.motivo.trim() });
@@ -240,6 +242,11 @@ export function PedidoDetallePage() {
                       ) : null}
                     </div>
                   ) : null}
+                  {l.estado === "APROBADA" && l.proveedor ? (
+                    <p className="text-sm">
+                      Se comprará a: <span className="font-semibold">{l.proveedor.nombre}</span>
+                    </p>
+                  ) : null}
                   {l.estado === "APROBADA" && l.seguimiento ? <SeguimientoLinea linea={l} /> : null}
                   {l.motivo ? <p className="text-sm text-[var(--color-on-surface-variant)]">Motivo: {l.motivo}</p> : null}
                   {l.revisadoPor && l.revisadoAt && !enRevision ? (
@@ -299,6 +306,28 @@ export function PedidoDetallePage() {
                       />
                       {l.unidad}
                     </label>
+                  ) : null}
+                  {d?.accion === "APROBAR" ? (
+                    <div className="space-y-1">
+                      <ElegirProveedor
+                        key={`${l.id}-${d.proveedor?.id ?? 0}`}
+                        valor={d.proveedor ?? null}
+                        onChange={(prov) => setDecisiones((x) => ({ ...x, [l.id]: { ...x[l.id]!, proveedor: prov } }))}
+                      />
+                      {d.proveedor && decisiones && Object.values(decisiones).some((o) => o.accion === "APROBAR" && o.proveedor?.id !== d.proveedor?.id) ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDecisiones((x) =>
+                              Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v.accion === "APROBAR" ? { ...v, proveedor: d.proveedor ?? null } : v]))
+                            )
+                          }
+                          className="text-xs font-semibold text-[var(--color-primary)]"
+                        >
+                          Usar «{d.proveedor.nombre}» para todo lo que apruebo
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                   {d?.accion === "RECHAZAR" ? (
                     <input

@@ -54,6 +54,8 @@ interface Props {
   libreDe: (pedidoLineaId: string) => number;
   cargando: boolean;
   errorCarga: boolean;
+  // Proveedor elegido como beneficiario: lo aprobado para él sale primero
+  proveedorId?: number | null;
 }
 
 export function DocumentoPedidos({
@@ -68,7 +70,8 @@ export function DocumentoPedidos({
   disponibles,
   libreDe,
   cargando,
-  errorCarga
+  errorCarga,
+  proveedorId = null
 }: Props) {
   const [eligiendo, setEligiendo] = useState(lineas.length === 0);
   const [buscar, setBuscar] = useState("");
@@ -76,13 +79,15 @@ export function DocumentoPedidos({
   const opciones = useMemo(() => {
     const q = normalizar(buscar.trim());
     const enEste = new Set(lineas.map((l) => l.pedidoLineaId));
-    return disponibles.filter((d) => {
+    const lista = disponibles.filter((d) => {
       if (enEste.has(d.id) || libreDe(d.id) <= 0) return false;
       if (!q) return true;
-      const texto = normalizar(`${d.descripcion} ${d.pedido.area.nombre} ${d.pedido.solicitante.nombre} ${d.pedido.numero} ${d.producto?.codigo ?? ""}`);
+      const texto = normalizar(`${d.descripcion} ${d.pedido.area.nombre} ${d.pedido.solicitante.nombre} ${d.proveedor?.nombre ?? ""} ${d.pedido.numero} ${d.producto?.codigo ?? ""}`);
       return q.split(/\s+/).every((p) => texto.includes(p));
     });
-  }, [buscar, disponibles, lineas, libreDe]);
+    // Lo que se aprobó para el proveedor de esta solicitud va primero
+    return proveedorId ? [...lista.filter((d) => d.proveedor?.id === proveedorId), ...lista.filter((d) => d.proveedor?.id !== proveedorId)] : lista;
+  }, [buscar, disponibles, lineas, libreDe, proveedorId]);
 
   const agregar = (d: LineaPorComprar) =>
     onLineas([
@@ -234,6 +239,11 @@ export function DocumentoPedidos({
                     </span>
                     <span className="block text-xs text-[var(--color-on-surface-variant)]">
                       Pedido {numeroPedido(d.pedido.numero)} · {d.pedido.area.nombre} · {d.pedido.solicitante.nombre}
+                      {d.proveedor ? (
+                        <span className={proveedorId && d.proveedor.id === proveedorId ? "font-bold text-[var(--color-success)]" : ""}>
+                          {` · Comprar a: ${d.proveedor.nombre}${proveedorId && d.proveedor.id === proveedorId ? " (este proveedor)" : ""}`}
+                        </span>
+                      ) : null}
                       {d.comprado > 0 ? ` · ya se compró ${cant(d.comprado)} de ${cant(d.aprobada)}` : ""}
                     </span>
                   </span>

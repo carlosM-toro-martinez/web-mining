@@ -71,6 +71,7 @@ export const pedidoSchema = z.object({
       motivo: z.string().nullable(),
       revisadoPor: personaSchema.nullable(),
       revisadoAt: z.string().nullable(),
+      proveedor: z.object({ id: z.number(), nombre: z.string() }).nullable().default(null),
       seguimiento: seguimientoSchema.nullable().default(null)
     })
   )
@@ -109,6 +110,7 @@ export const lineaPorComprarSchema = z.object({
   descripcion: z.string(),
   unidad: z.string(),
   producto: productoCatalogoSchema.nullable(),
+  proveedor: z.object({ id: z.number(), nombre: z.string() }).nullable().default(null),
   aprobada: z.number(),
   comprado: z.number(),
   libre: z.number(),
@@ -139,7 +141,13 @@ export const pedidosApi = {
   editar: (id: string, payload: { areaId: number; nota: string | null; lineas: LineaNueva[] }) =>
     putRequest({ url: `${BASE}/${id}`, body: payload, schema: dato(pedidoSchema) }).then((r) => r.data),
   cancelar: (id: string) => postRequest({ url: `${BASE}/${id}/cancelar`, body: {}, schema: dato(pedidoSchema) }).then((r) => r.data),
-  revisar: (id: string, lineas: { id: string; accion: "APROBAR" | "RECHAZAR"; cantidad?: number; motivo?: string | null }[]) =>
+  proveedores: (q: string) =>
+    getRequest({
+      url: `${BASE}/proveedores`,
+      schema: dato(z.object({ proveedores: z.array(z.object({ id: z.number(), nombre: z.string(), nit: z.string().nullable() })) })),
+      config: { params: q.trim() ? { q: q.trim() } : {} }
+    }).then((r) => r.data.proveedores),
+  revisar: (id: string, lineas: { id: string; accion: "APROBAR" | "RECHAZAR"; cantidad?: number; motivo?: string | null; proveedorId?: number | null }[]) =>
     postRequest({ url: `${BASE}/${id}/revision`, body: { lineas }, schema: dato(pedidoSchema) }).then((r) => r.data),
   porComprar: (excluirSolicitudId?: string) =>
     getRequest({

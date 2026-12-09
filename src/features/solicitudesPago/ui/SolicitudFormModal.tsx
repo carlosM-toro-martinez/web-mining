@@ -821,6 +821,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
                       libreDe={libreEn(indice)}
                       cargando={porComprar.isLoading}
                       errorCarga={porComprar.isError}
+                      proveedorId={proveedorId}
                     />
                   );
                 }

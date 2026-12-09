@@ -2,12 +2,14 @@
 //
 // Todo pedido nuevo se guarda primero en el teléfono (cola) y después se manda.
 // Si no hay señal queda "Por enviar" y se manda solo cuando vuelve: al abrir la
-// app, al recuperar la conexión y cada 30 s. El clienteId hace que un reenvío
+// app, en cuanto se detecta internet (ver shared/lib/conexion) y cada 8 s mientras
+// haya algo pendiente. También hay un botón «Enviar ahora». El clienteId hace que un reenvío
 // nunca cree un pedido repetido en el servidor.
 // También se guardan el contexto (áreas, permisos) y el catálogo de productos,
 // para poder pedir con el buscador aunque no haya internet.
 import Dexie, { liveQuery, type EntityTable } from "dexie";
 import { useEffect, useState } from "react";
+import { alVolverLaConexion, comprobarConexion, estadoConexion, marcarEnLinea, marcarSinInternet, useEstadoConexion } from "@/shared/lib/conexion";
 import { ApiError } from "@/shared/api/core/apiError";
 import { getStoredAuthSession } from "@/features/auth/lib/authSessionStorage";
 import { queryClient } from "@/shared/lib/queryClient";
@@ -90,18 +92,7 @@ export function esFaltaDeSenal(error: unknown) {
 }
 
 export function useEnLinea() {
-  const [enLinea, setEnLinea] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
-  useEffect(() => {
-    const on = () => setEnLinea(true);
-    const off = () => setEnLinea(false);
-    window.addEventListener("online", on);
-    window.addEventListener("offline", off);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", off);
-    };
-  }, []);
-  return enLinea;
+  return useEstadoConexion() === "en_linea";
 }
 
 // ── Cola ────────────────────────────────────────────────────────────────────
@@ -129,7 +120,7 @@ export function sincronizarPedidos(): Promise<SincronizacionResultado> {
     const resultado: SincronizacionResultado = { enviados: [], sinSenal: false };
     const userId = usuarioActual();
     if (!userId) return resultado;
-    if (typeof navigator !== "undefined" && !navigator.onLine) return { ...resultado, sinSenal: true };
+    if (estadoConexion() === "sin_internet") return { ...resultado, sinSenal: true };
 
     const items = (await pedidosDb.cola.where("userId").equals(userId).toArray()).sort((a, b) =>
       a.payload.creadoEn.localeCompare(b.payload.creadoEn)
@@ -141,10 +132,12 @@ export function sincronizarPedidos(): Promise<SincronizacionResultado> {
         const { pedido } = await pedidosApi.crear(item.payload);
         await pedidosDb.cola.delete(item.clienteId);
         resultado.enviados.push({ clienteId: item.clienteId, id: pedido.id });
+        marcarEnLinea();
       } catch (error) {
         // Sin señal, o la sesión venció: se reintenta cuando vuelva a entrar
         if (esFaltaDeSenal(error) || (error instanceof ApiError && error.statusCode === 401)) {
           await pedidosDb.cola.update(item.clienteId, { intentos: item.intentos + 1 });
+          if (!(error instanceof ApiError && error.statusCode === 401)) marcarSinInternet();
           resultado.sinSenal = true;
           break;
         }
@@ -160,13 +153,29 @@ export function sincronizarPedidos(): Promise<SincronizacionResultado> {
   return enCurso;
 }
 
+// Botón «Enviar ahora»: primero comprueba de verdad si hay internet y luego manda
+export async function enviarPendientesAhora(): Promise<SincronizacionResultado> {
+  // Si ya sabemos que hay internet se manda directo; si no, se comprueba primero
+  if (estadoConexion() === "sin_internet" && (await comprobarConexion()) === "sin_internet") return { enviados: [], sinSenal: true };
+  return sincronizarPedidos();
+}
+
 export function iniciarSincronizacionPedidos() {
-  const alVolver = () => void sincronizarPedidos();
-  window.addEventListener("online", alVolver);
-  const intervalo = window.setInterval(alVolver, 30_000);
-  void sincronizarPedidos();
+  const intentar = () => void sincronizarPedidos();
+  // En cuanto se detecta que volvió el internet, se manda sin esperar
+  const dejarDeOirConexion = alVolverLaConexion(intentar);
+  // Mientras haya algo pendiente se insiste cada pocos segundos
+  const intervalo = window.setInterval(async () => {
+    const userId = usuarioActual();
+    if (!userId) return;
+    const pendientes = await pedidosDb.cola.where("userId").equals(userId).filter((p) => !p.error).count();
+    if (pendientes === 0) return;
+    if (estadoConexion() === "sin_internet") void comprobarConexion();
+    else intentar();
+  }, 8_000);
+  intentar();
   return () => {
-    window.removeEventListener("online", alVolver);
+    dejarDeOirConexion();
     window.clearInterval(intervalo);
   };
 }

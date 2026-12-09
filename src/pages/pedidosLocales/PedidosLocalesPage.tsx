@@ -4,7 +4,7 @@ import { AlertTriangle, ChevronRight, ClipboardList, CloudOff, Filter, Hourglass
 import { useAuth } from "@/features/auth/context/AuthContext";
 import type { Pedido, Vista } from "@/features/pedidosLocales/api";
 import { useCatalogoPedidos, useContextoPedidos, useListaPedidos } from "@/features/pedidosLocales/hooks";
-import { leerGuardado, quitarDeCola, sincronizarPedidos, useColaPedidos, useEnLinea, type PedidoEnCola } from "@/features/pedidosLocales/offline";
+import { leerGuardado, enviarPendientesAhora, quitarDeCola, useColaPedidos, useEnLinea, type PedidoEnCola } from "@/features/pedidosLocales/offline";
 import { ASPECTO_PEDIDO, Chip, aspectoLinea, aspectoPedido, cantidadTexto, cuando, numeroPedido, type Aspecto } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -55,7 +55,7 @@ export function PedidosLocalesPage() {
   }, [user?.id]);
 
   const enviarAhora = async () => {
-    const r = await sincronizarPedidos();
+    const r = await enviarPendientesAhora();
     if (r.enviados.length) showSuccess(r.enviados.length === 1 ? "Pedido enviado." : `${r.enviados.length} pedidos enviados.`);
     else if (r.sinSenal) showError("Todavía no hay internet. Se enviará solo cuando vuelva.");
   };
@@ -138,13 +138,9 @@ export function PedidosLocalesPage() {
             <h2 className="flex items-center gap-2 font-bold">
               <CloudOff size={18} /> En tu teléfono, sin enviar ({cola.length})
             </h2>
-            {enLinea ? (
-              <button type="button" onClick={() => void enviarAhora()} className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-primary)]">
-                <RefreshCw size={16} /> Enviar ahora
-              </button>
-            ) : (
-              <span className="text-xs text-[var(--color-on-surface-variant)]">Se enviarán solos cuando tengas internet</span>
-            )}
+            <button type="button" onClick={() => void enviarAhora()} className="flex items-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-[var(--color-on-primary)]">
+              <RefreshCw size={16} /> {enLinea ? "Enviar ahora" : "Probar y enviar"}
+            </button>
           </div>
           {cola.map((item) => (
             <article key={item.clienteId} className="rounded-xl bg-[var(--color-surface-container)] p-3">
