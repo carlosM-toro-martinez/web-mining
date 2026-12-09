@@ -200,14 +200,36 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
                     </tr>
                   </thead>
                   <tbody>
-                    {solicitud.items.map((item) => (
-                      <tr key={item.id} className="border-t border-[var(--color-border-soft)]">
-                        <td className="py-1.5 pr-2">{item.descripcion}</td>
-                        <td className="py-1.5 pr-2 text-right tabular-nums">{item.cantidad}</td>
-                        <td className="py-1.5 pr-2 text-right tabular-nums">{item.precioUnit.toFixed(2)}</td>
-                        <td className="py-1.5 text-right tabular-nums">{item.total.toFixed(2)}</td>
-                      </tr>
-                    ))}
+                    {solicitud.items.map((item) =>
+                      item.asignaciones.length > 0 ? (
+                        <tr key={item.id} className="border-t border-[var(--color-border-soft)] align-top">
+                          <td className="py-1.5 pr-2" colSpan={3}>
+                            <p className="font-semibold">
+                              {item.referencia ? `Ítem ${item.referencia} · ` : ""}
+                              {item.documento ? `Factura/cotización Nº ${item.documento}` : "Documento sin número"}
+                            </p>
+                            <ul className="mt-0.5 space-y-0.5 text-xs text-[var(--color-on-surface-variant)]">
+                              {item.asignaciones.map((a) => (
+                                <li key={a.id}>
+                                  {a.pedidoLinea.descripcion}: {a.cantidad} {a.pedidoLinea.unidad} · {a.montoBs.toFixed(2)} Bs ·{" "}
+                                  <span className="whitespace-nowrap">
+                                    Pedido N° {String(a.pedidoLinea.pedido.numero).padStart(4, "0")} ({a.pedidoLinea.pedido.area.nombre})
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </td>
+                          <td className="py-1.5 text-right tabular-nums">{item.total.toFixed(2)}</td>
+                        </tr>
+                      ) : (
+                        <tr key={item.id} className="border-t border-[var(--color-border-soft)]">
+                          <td className="py-1.5 pr-2">{item.descripcion}</td>
+                          <td className="py-1.5 pr-2 text-right tabular-nums">{item.cantidad}</td>
+                          <td className="py-1.5 pr-2 text-right tabular-nums">{item.precioUnit.toFixed(2)}</td>
+                          <td className="py-1.5 text-right tabular-nums">{item.total.toFixed(2)}</td>
+                        </tr>
+                      )
+                    )}
                   </tbody>
                 </table>
               </div>

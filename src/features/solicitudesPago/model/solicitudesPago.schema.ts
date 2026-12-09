@@ -15,7 +15,33 @@ export const itemSolicitudSchema = z.object({
   cantidad: numero,
   precioUnit: numero,
   descuento: numero,
-  total: numero
+  total: numero,
+  // Nº de factura o cotización (solicitudes armadas con pedidos locales)
+  documento: z.string().nullable().optional(),
+  // Qué líneas de pedidos locales paga este documento
+  asignaciones: z
+    .array(
+      z.object({
+        id: z.string(),
+        pedidoLineaId: z.string(),
+        cantidad: numero,
+        montoBs: numero,
+        pedidoLinea: z.object({
+          id: z.string(),
+          descripcion: z.string(),
+          unidad: z.string(),
+          cantidadAprobada: numero.nullable(),
+          pedido: z.object({
+            id: z.string(),
+            numero: z.number(),
+            area: z.object({ nombre: z.string() }),
+            solicitante: z.object({ nombre: z.string() })
+          })
+        })
+      })
+    )
+    .optional()
+    .default([])
 });
 
 export const firmaSolicitudSchema = z.object({
@@ -143,13 +169,24 @@ export const beneficiariosResponseSchema = z.object({
 
 // ── Lo que se envía ──────────────────────────────────────────────────────────
 
-export const itemPayloadSchema = z.object({
-  referencia: z.string().optional().nullable(),
-  descripcion: z.string().trim().min(1, "Cada ítem necesita su descripción"),
+export const asignacionPayloadSchema = z.object({
+  pedidoLineaId: z.string().min(1),
   cantidad: z.number().positive("La cantidad debe ser mayor a cero"),
-  precioUnit: z.number().min(0, "El precio no puede ser negativo"),
-  descuento: z.number().min(0)
+  montoBs: z.number().min(0, "El monto no puede ser negativo")
 });
+
+export const itemPayloadSchema = z
+  .object({
+    referencia: z.string().optional().nullable(),
+    // Con pedidos se puede dejar vacía: se arma con los nombres de lo pedido
+    descripcion: z.string().trim(),
+    documento: z.string().trim().nullable().optional(),
+    pedidos: z.array(asignacionPayloadSchema).optional(),
+    cantidad: z.number().positive("La cantidad debe ser mayor a cero"),
+    precioUnit: z.number().min(0, "El precio no puede ser negativo"),
+    descuento: z.number().min(0)
+  })
+  .refine((item) => item.descripcion.length > 0 || (item.pedidos?.length ?? 0) > 0, "Cada ítem necesita su descripción");
 
 const firmaTextoPayload = z.object({ nombre: z.string(), cargo: z.string().nullable().optional() });
 
@@ -215,6 +252,7 @@ export const solicitudesQuerySchema = z.object({
 
 export type SolicitudPago = z.infer<typeof solicitudPagoSchema>;
 export type ItemSolicitud = z.infer<typeof itemSolicitudSchema>;
+export type AsignacionSolicitud = ItemSolicitud["asignaciones"][number];
 export type FirmaSolicitud = z.infer<typeof firmaSolicitudSchema>;
 export type TipoFirma = z.infer<typeof tipoFirmaSchema>;
 export type EstadoSolicitud = z.infer<typeof estadoSolicitudSchema>;

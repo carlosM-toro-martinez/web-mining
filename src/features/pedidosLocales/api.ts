@@ -1,0 +1,152 @@
+// Pedidos locales: datos que vienen del servidor.
+import { z } from "zod";
+import { getRequest, postRequest, putRequest } from "@/shared/api/core/request";
+
+const BASE = "/api/pedidos-locales";
+
+export const contextoSchema = z.object({
+  usuario: z.object({ id: z.number(), nombre: z.string() }),
+  areas: z.array(z.object({ id: z.number(), nombre: z.string() })),
+  puedeAprobar: z.boolean(),
+  puedeVerTodo: z.boolean(),
+  puedeUsar: z.boolean()
+});
+export type ContextoPedidos = z.infer<typeof contextoSchema>;
+
+export const productoCatalogoSchema = z.object({ id: z.number(), codigo: z.string(), nombre: z.string(), unidad: z.string() });
+export type ProductoCatalogo = z.infer<typeof productoCatalogoSchema>;
+
+const catalogoSchema = z.object({ productos: z.array(productoCatalogoSchema), actualizado: z.string() });
+
+export const estadoLineaSchema = z.enum(["PENDIENTE", "APROBADA", "RECHAZADA", "CERRADA"]);
+export type EstadoLinea = z.infer<typeof estadoLineaSchema>;
+
+export const estadoPedidoSchema = z.enum(["ESPERANDO", "EN_REVISION", "REVISADO", "RECHAZADO", "CANCELADO"]);
+export type EstadoPedido = z.infer<typeof estadoPedidoSchema>;
+
+const personaSchema = z.object({ id: z.number(), nombre: z.string() });
+
+// Dónde está lo aprobado: en compra → en camino (pagado) → en almacén → recogido
+export const etapaSchema = z.enum(["APROBADA", "EN_COMPRA", "EN_CAMINO", "EN_ALMACEN", "RECOGIDO"]);
+export type Etapa = z.infer<typeof etapaSchema>;
+
+export const seguimientoSchema = z.object({
+  etapa: etapaSchema.nullable(),
+  enCompra: z.number(),
+  pagado: z.number(),
+  recibido: z.number(),
+  recogido: z.number(),
+  porComprar: z.number(),
+  solicitudes: z.array(
+    z.object({ id: z.string(), numero: z.number(), mes: z.number(), anio: z.number(), estado: z.string(), documentos: z.array(z.string()) })
+  ),
+  ultimaLlegada: z.string().nullable()
+});
+export type Seguimiento = z.infer<typeof seguimientoSchema>;
+
+export const pedidoSchema = z.object({
+  id: z.string(),
+  numero: z.number(),
+  clienteId: z.string(),
+  area: z.object({ id: z.number(), nombre: z.string() }),
+  solicitante: personaSchema,
+  creadoEn: z.string(),
+  recibidoEn: z.string(),
+  nota: z.string().nullable(),
+  estado: estadoPedidoSchema,
+  editable: z.boolean(),
+  etapa: etapaSchema.nullable().default(null),
+  etapaMaxima: etapaSchema.nullable().default(null),
+  paraRecoger: z.number().default(0),
+  lineas: z.array(
+    z.object({
+      id: z.string(),
+      orden: z.number(),
+      producto: productoCatalogoSchema.nullable(),
+      descripcion: z.string(),
+      unidad: z.string(),
+      cantidad: z.number(),
+      estado: estadoLineaSchema,
+      cantidadAprobada: z.number().nullable(),
+      motivo: z.string().nullable(),
+      revisadoPor: personaSchema.nullable(),
+      revisadoAt: z.string().nullable(),
+      seguimiento: seguimientoSchema.nullable().default(null)
+    })
+  )
+});
+export type Pedido = z.infer<typeof pedidoSchema>;
+export type LineaPedido = Pedido["lineas"][number];
+
+export interface LineaNueva {
+  productoId: number | null;
+  descripcion: string;
+  unidad: string;
+  cantidad: number;
+}
+
+export interface CrearPedidoPayload {
+  clienteId: string;
+  areaId: number;
+  creadoEn: string;
+  nota: string | null;
+  lineas: LineaNueva[];
+}
+
+export type Vista = "mios" | "todos" | "por_aprobar";
+
+export interface FiltrosLista {
+  vista: Vista;
+  areaId?: number;
+  q?: string;
+  desde?: string;
+  hasta?: string;
+}
+
+// Lo aprobado que todavía falta comprar (para armar solicitudes de pago)
+export const lineaPorComprarSchema = z.object({
+  id: z.string(),
+  descripcion: z.string(),
+  unidad: z.string(),
+  producto: productoCatalogoSchema.nullable(),
+  aprobada: z.number(),
+  comprado: z.number(),
+  libre: z.number(),
+  pedido: z.object({
+    id: z.string(),
+    numero: z.number(),
+    creadoEn: z.string(),
+    area: z.object({ id: z.number(), nombre: z.string() }),
+    solicitante: personaSchema
+  })
+});
+export type LineaPorComprar = z.infer<typeof lineaPorComprarSchema>;
+
+const dato = <T extends z.ZodTypeAny>(schema: T) => z.object({ data: schema });
+
+export const pedidosApi = {
+  contexto: () => getRequest({ url: `${BASE}/contexto`, schema: dato(contextoSchema) }).then((r) => r.data),
+  catalogo: () => getRequest({ url: `${BASE}/catalogo`, schema: dato(catalogoSchema), config: { timeout: 30_000 } }).then((r) => r.data),
+  listar: (f: FiltrosLista) =>
+    getRequest({
+      url: BASE,
+      schema: dato(z.array(pedidoSchema)),
+      config: { params: Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== "")) }
+    }).then((r) => r.data),
+  obtener: (id: string) => getRequest({ url: `${BASE}/${id}`, schema: dato(pedidoSchema) }).then((r) => r.data),
+  crear: (payload: CrearPedidoPayload) =>
+    postRequest({ url: BASE, body: payload, schema: dato(z.object({ pedido: pedidoSchema, repetido: z.boolean() })) }).then((r) => r.data),
+  editar: (id: string, payload: { areaId: number; nota: string | null; lineas: LineaNueva[] }) =>
+    putRequest({ url: `${BASE}/${id}`, body: payload, schema: dato(pedidoSchema) }).then((r) => r.data),
+  cancelar: (id: string) => postRequest({ url: `${BASE}/${id}/cancelar`, body: {}, schema: dato(pedidoSchema) }).then((r) => r.data),
+  revisar: (id: string, lineas: { id: string; accion: "APROBAR" | "RECHAZAR"; cantidad?: number; motivo?: string | null }[]) =>
+    postRequest({ url: `${BASE}/${id}/revision`, body: { lineas }, schema: dato(pedidoSchema) }).then((r) => r.data),
+  porComprar: (excluirSolicitudId?: string) =>
+    getRequest({
+      url: `${BASE}/por-comprar`,
+      schema: dato(z.array(lineaPorComprarSchema)),
+      config: { params: excluirSolicitudId ? { excluirSolicitudId } : {} }
+    }).then((r) => r.data),
+  cerrarLinea: (lineaId: string, motivo: string) =>
+    postRequest({ url: `${BASE}/lineas/${lineaId}/cerrar`, body: { motivo }, schema: dato(pedidoSchema) }).then((r) => r.data)
+};

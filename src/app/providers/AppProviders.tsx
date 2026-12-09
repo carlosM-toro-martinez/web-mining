@@ -8,6 +8,7 @@ import {
 } from "@/shared/lib/queryClient";
 import { AuthProvider } from "@/features/auth/context/AuthContext";
 import { startInventoryOfflineSync } from "@/features/inventory-offline/lib/inventoryOfflineQueue";
+import { iniciarSincronizacionPedidos } from "@/features/pedidosLocales/offline";
 import { ToastProvider } from "@/shared/ui/toast/ToastProvider";
 import { ThemeProvider } from "@/shared/theme/ThemeProvider";
 
@@ -16,9 +17,11 @@ export function AppProviders({ children }: PropsWithChildren) {
     restoreQueryCacheFromStorage();
     const stopPersist = startPersistingQueryCache();
     const stop = startInventoryOfflineSync();
+    const stopPedidos = iniciarSincronizacionPedidos();
     return () => {
       stopPersist();
       stop();
+      stopPedidos();
     };
   }, []);
 

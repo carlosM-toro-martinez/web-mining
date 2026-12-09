@@ -67,6 +67,10 @@ import { TareasAvancePage } from "@/pages/tareas/TareasAvancePage";
 import { OrganigramaPage } from "@/pages/tareas/OrganigramaPage";
 import { TareasAreasPage } from "@/pages/tareas/TareasAreasPage";
 import { EppRoute } from "@/app/router/guards/EppRoute";
+import { PedidosLocalesRoute } from "@/app/router/guards/PedidosLocalesRoute";
+import { PedidosLocalesPage } from "@/pages/pedidosLocales/PedidosLocalesPage";
+import { PedidoFormPage } from "@/pages/pedidosLocales/PedidoFormPage";
+import { PedidoDetallePage } from "@/pages/pedidosLocales/PedidoDetallePage";
 import { AmbientalRoute } from "@/app/router/guards/AmbientalRoute";
 
 export function AppRouter() {
@@ -119,6 +123,13 @@ export function AppRouter() {
           </Route>
           <Route element={<PermisoRoute recurso="tareas.areas" accion="gestionar" />}>
             <Route path="/tareas/areas" element={<TareasAreasPage />} />
+          </Route>
+          {/* Pedidos locales: jefes de área (por ser jefes) y permisos del módulo; funciona sin internet */}
+          <Route element={<PedidosLocalesRoute />}>
+            <Route path="/pedidos-locales" element={<PedidosLocalesPage />} />
+            <Route path="/pedidos-locales/nuevo" element={<PedidoFormPage />} />
+            <Route path="/pedidos-locales/:id" element={<PedidoDetallePage />} />
+            <Route path="/pedidos-locales/:id/editar" element={<PedidoFormPage />} />
           </Route>
           <Route path="/kardex-valorado" element={<KardexValoradoPage />} />
           <Route path="/perfil" element={<ProfilePage />} />

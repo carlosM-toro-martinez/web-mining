@@ -110,6 +110,8 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
 
   const empresa = empresaDe(solicitud.empresa);
   const hayDescuento = solicitud.items.some((item) => item.descuento > 0);
+  // Armada con pedidos locales: cada ítem es un documento (factura o cotización)
+  const conDocumentos = solicitud.items.some((item) => Boolean(item.documento));
   const sinFactura = solicitud.tipoDocumento === "SIN_DOCUMENTO";
 
   // ── Encabezado: logo, número y fecha ────────────────────────────────────────
@@ -172,15 +174,39 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
   }
 
   // ── Tabla de ítems ──────────────────────────────────────────────────────────
+  const encabezado = { fuente: FUENTE, tamano: 9, relleno: COLORES.dorado, h: "center" as const, v: "center" as const, bordes: BORDE_TODO };
+  const fEnc = fila(14.4);
+  celda(fEnc, 1, fEnc, 1, { ...encabezado, negrita: true, tamano: 11, h: "left" }, "ITEM");
+  // La columna ITEM es angosta: un número corto ("1", "1--11"). Si el texto es más largo se achica y se ajusta, nunca se sale.
+  const celdaItem = (f: number, texto: string, base: EstiloCelda) =>
+    celda(f, 1, f, 1, { ...base, tamano: texto.length > 5 ? 8 : 11, negrita: true, formato: "@", ajustar: true }, texto);
+
+  if (conDocumentos) {
+    // Como la hoja en papel armada con pedidos: ITEM | FACTURA | DESCRIPCION | SUB TOTAL | TOTAL
+    celda(fEnc, 2, fEnc, 2, encabezado, "FACTURA");
+    celda(fEnc, 3, fEnc, 6, encabezado, "DESCRIPCION");
+    celda(fEnc, 7, fEnc, 7, encabezado, "Sub Total Bs");
+    celda(fEnc, 8, fEnc, 8, encabezado, "Total Bs");
+    const anchoDescripcion = anchoUnidades(3, 6);
+    solicitud.items.forEach((item, indice) => {
+      // Una línea suelta (flete, etc.) con varias unidades muestra cuántas y a cuánto
+      const descripcion =
+        !item.documento && item.cantidad !== 1 ? `${item.descripcion} (${item.cantidad} x ${item.precioUnit.toFixed(2)})` : item.descripcion;
+      const f = fila(altoTexto(descripcion, anchoDescripcion, 9, 25));
+      const base = { fuente: FUENTE, tamano: 10, h: "center" as const, v: "center" as const, bordes: BORDE_TODO, formato: "0.00" };
+      celdaItem(f, (item.referencia || String(indice + 1)).trim(), base);
+      celda(f, 2, f, 2, { ...base, formato: "@", ajustar: true }, item.documento ?? "");
+      celda(f, 3, f, 6, { ...base, tamano: 9, ajustar: true, formato: undefined }, descripcion);
+      celda(f, 7, f, 7, base, Math.round(item.cantidad * item.precioUnit * 100) / 100);
+      celda(f, 8, f, 8, base, item.total);
+    });
+  } else {
   // Con descuento: ITEM | DESCRIPCION | CANT. | PRECIO U | DESCUENTO | TOTAL
   // Sin descuento: ITEM | DESCRIPCION | CANT. | PRECIO U | TOTAL
   const colDescHasta = hayDescuento ? 4 : 5;
   const colCant = hayDescuento ? 5 : 6;
   const colPrecio = hayDescuento ? 6 : 7;
   const colDescuento = 7;
-  const encabezado = { fuente: FUENTE, tamano: 9, relleno: COLORES.dorado, h: "center" as const, v: "center" as const, bordes: BORDE_TODO };
-  const fEnc = fila(14.4);
-  celda(fEnc, 1, fEnc, 1, { ...encabezado, negrita: true, tamano: 11, h: "left" }, "ITEM");
   celda(fEnc, 2, fEnc, colDescHasta, encabezado, "DESCRIPCION");
   celda(fEnc, colCant, fEnc, colCant, encabezado, "Cantidad");
   celda(fEnc, colPrecio, fEnc, colPrecio, encabezado, "Precio U (Bs)");
@@ -191,15 +217,14 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
   solicitud.items.forEach((item, indice) => {
     const f = fila(altoTexto(item.descripcion, anchoDescripcion, 9, 25));
     const base = { fuente: FUENTE, tamano: 10, h: "center" as const, v: "center" as const, bordes: BORDE_TODO, formato: "0.00" };
-    // La columna ITEM es angosta: un número corto ("1", "1--11"). Si el texto es más largo se achica y se ajusta, nunca se sale.
-    const textoItem = (item.referencia || String(indice + 1)).trim();
-    celda(f, 1, f, 1, { ...base, tamano: textoItem.length > 5 ? 8 : 11, negrita: true, formato: "@", ajustar: true }, textoItem);
+    celdaItem(f, (item.referencia || String(indice + 1)).trim(), base);
     celda(f, 2, f, colDescHasta, { ...base, tamano: 9, ajustar: true, formato: undefined }, item.descripcion);
     celda(f, colCant, f, colCant, { ...base, formato: "General" }, item.cantidad);
     celda(f, colPrecio, f, colPrecio, base, item.precioUnit);
     if (hayDescuento) celda(f, colDescuento, f, colDescuento, base, item.descuento);
     celda(f, 8, f, 8, base, item.total);
   });
+  }
 
   if (sinFactura) {
     const f = fila(24);

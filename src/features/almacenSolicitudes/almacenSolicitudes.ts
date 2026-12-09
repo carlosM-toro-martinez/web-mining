@@ -22,6 +22,27 @@ const solicitudAlmacenSchema = z.object({
   numeroFactura: z.string().nullable(),
   informeUso: z.string().nullable(),
   llegada: z.enum(["PENDIENTE", "PARCIAL", "COMPLETA"]),
+  // Armada con pedidos locales: se recibe por línea de pedido
+  conPedidos: z.boolean().default(false),
+  lineasPedido: z
+    .array(
+      z.object({
+        id: z.string(),
+        solicitudItemId: z.string(),
+        documento: z.string().nullable(),
+        descripcion: z.string(),
+        unidad: z.string(),
+        productoSugerido: productoSchema.nullable(),
+        cantidad: z.number(),
+        montoBs: z.number(),
+        recibido: z.number(),
+        pendiente: z.number(),
+        pedido: z.object({ id: z.string(), numero: z.number(), area: z.string(), solicitante: z.string() })
+      })
+    )
+    .default([]),
+  // Llegadas de pedidos que el área todavía no recogió
+  porRecoger: z.number().default(0),
   items: z.array(
     z.object({
       id: z.string(),
@@ -45,6 +66,11 @@ const solicitudAlmacenSchema = z.object({
       nota: z.string().nullable(),
       lineas: z.array(
         z.object({
+          id: z.string().optional(),
+          asignacionId: z.string().nullable().default(null),
+          recogidoAt: z.string().nullable().default(null),
+          recogidoPor: z.string().nullable().default(null),
+          recogidoNota: z.string().nullable().default(null),
           solicitudItemId: z.string(),
           codigo: z.string().nullable(),
           descripcion: z.string(),
@@ -59,6 +85,7 @@ const solicitudAlmacenSchema = z.object({
 });
 
 export type SolicitudAlmacen = z.infer<typeof solicitudAlmacenSchema>;
+export type LineaPedidoAlmacen = SolicitudAlmacen["lineasPedido"][number];
 export type EmpresaAlmacen = "MARTE" | "EMUSA";
 
 export interface LineaRecepcion {
@@ -120,3 +147,28 @@ export const useDeshacerRecepcionMutation = () =>
   useAccionAlmacen((recepcionId: string) =>
     deleteRequest({ url: `${BASE}/recepciones/${recepcionId}`, schema: z.object({ success: z.boolean() }) })
   );
+
+export interface LlegadaPedidosPayload {
+  clienteId: string;
+  nota: string | null;
+  fecha: string;
+  sumarStock: boolean;
+  tieneIva: boolean;
+  esGasEspecial: boolean;
+  lineas: { asignacionId: string; cantidad: number; productoId?: number | null }[];
+}
+
+// Llegada de cosas de pedidos locales (por línea de pedido)
+export const useLlegadaPedidosMutation = () =>
+  useAccionAlmacen((v: { solicitudId: string; payload: LlegadaPedidosPayload }) =>
+    postRequest({ url: `${BASE}/${v.solicitudId}/llegadas-pedidos`, body: v.payload, schema: recibirSchema })
+  );
+
+// El área ya se llevó lo que llegó (fin del seguimiento del pedido)
+export const useRecogidoMutation = () =>
+  useAccionAlmacen((v: { lineaId: string; nota: string | null }) =>
+    postRequest({ url: `${BASE}/recogidos/${v.lineaId}`, body: v.nota ? { nota: v.nota } : {}, schema: z.object({ data: z.object({ id: z.string() }) }) })
+  );
+
+export const useDeshacerRecogidoMutation = () =>
+  useAccionAlmacen((lineaId: string) => deleteRequest({ url: `${BASE}/recogidos/${lineaId}`, schema: z.object({ data: z.object({ id: z.string() }) }) }));

@@ -40,11 +40,14 @@ import {
   Scale,
   ShieldCheck,
   Sun,
-  Timer
+  Timer,
+  ShoppingBasket
 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import { useInventoryOfflinePendingCount } from "@/features/inventory-offline/hooks/useInventoryOffline";
+import { useContextoPedidos } from "@/features/pedidosLocales/hooks";
+import { useColaPedidos } from "@/features/pedidosLocales/offline";
 import { useTheme } from "@/shared/theme/ThemeProvider";
 import minerImage from "@/assets/miner.png";
 
@@ -61,6 +64,9 @@ export function AppShell() {
   const { can, canAny } = usePermisos();
   const { mode, toggleMode } = useTheme();
   const offlinePendingQuery = useInventoryOfflinePendingCount();
+  // Pedidos locales: lo ven los jefes de área y quien tenga permisos del módulo
+  const pedidosContexto = useContextoPedidos();
+  const pedidosSinEnviar = useColaPedidos(user?.id ?? null).length;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isInventoryExpanded, setIsInventoryExpanded] = useState(false);
@@ -391,6 +397,30 @@ export function AppShell() {
                   </NavLink>
                 ))}
           </>
+
+          {pedidosContexto.data?.puedeUsar ? (
+            <NavLink
+              to="/pedidos-locales"
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `mt-2 flex items-center py-3 text-sm font-semibold transition-all ${
+                  isSidebarCollapsed ? "w-full justify-center px-2" : "gap-3 px-4"
+                } ${
+                  isActive || location.pathname.startsWith("/pedidos-locales")
+                    ? "border-l-4 border-[var(--color-primary)] bg-[var(--color-surface-container-high)] text-[var(--color-primary)]"
+                    : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)] hover:text-[var(--color-on-surface)]"
+                }`
+              }
+            >
+              <ShoppingBasket size={18} />
+              {isSidebarCollapsed ? null : <span className="flex-1">Pedidos locales</span>}
+              {!isSidebarCollapsed && pedidosSinEnviar > 0 ? (
+                <span className="mr-2 rounded-full bg-[var(--color-warning)] px-2 text-xs font-bold text-black" title="Sin enviar">
+                  {pedidosSinEnviar}
+                </span>
+              ) : null}
+            </NavLink>
+          ) : null}
 
           {inventoryNavItems.length > 0 ? (
             <>

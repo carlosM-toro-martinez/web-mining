@@ -26,11 +26,23 @@ export function SolicitudesPorLlegar() {
               Solicitud Nº {s.numero} · {s.mes}/{s.anio} · Bs {s.total.toFixed(2)} · {s.estado === "PAGADA" ? "Pagada" : "Sin pagar"}
               {s.llegada === "PARCIAL" ? " · llegó una parte" : ""}
             </p>
-            {s.items.filter((i) => !i.completa).map((i) => (
-              <p key={i.id}>
-                {i.cantidad} × {i.descripcion} <span className="text-[var(--color-warning)]">(producto por identificar)</span>
-              </p>
-            ))}
+            {s.conPedidos ? (
+              <>
+                {s.lineasPedido.filter((l) => l.pendiente > 0).map((l) => (
+                  <p key={l.id}>
+                    {l.pendiente} {l.unidad} × {l.descripcion}{" "}
+                    <span className="text-[var(--color-on-surface-variant)]">(pedido local N° {String(l.pedido.numero).padStart(4, "0")} · {l.pedido.area})</span>
+                  </p>
+                ))}
+                {s.porRecoger > 0 ? <p className="font-semibold text-[var(--color-warning)]">Hay {s.porRecoger} llegada(s) por entregar al área.</p> : null}
+              </>
+            ) : (
+              s.items.filter((i) => !i.completa).map((i) => (
+                <p key={i.id}>
+                  {i.cantidad} × {i.descripcion} <span className="text-[var(--color-warning)]">(producto por identificar)</span>
+                </p>
+              ))
+            )}
           </li>
         ))}
       </ul>

@@ -1,5 +1,8 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, UserPlus, X } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ClipboardList, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { pedidosApi } from "@/features/pedidosLocales/api";
+import { DocumentoPedidos, descripcionAutomatica, totalDocumento, type LineaDocumento } from "@/features/solicitudesPago/ui/DocumentoPedidos";
 import { documentoDeCompra, fechaDeCompra, formatBs as formatBsCompra, formatCantidad, formatFecha, llegadaDeEstado, valorItem } from "@/features/compras/lib/compraResumen";
 import { useProductosQuery } from "@/features/productos/hooks/useProductos";
 import { useComprasQuery } from "@/features/compras/hooks/useCompras";
@@ -25,6 +28,11 @@ const inputClassName =
 const labelClassName = "mb-1 block text-xs font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]";
 
 interface ItemForm {
+  // LIBRE: una línea escrita a mano. DOCUMENTO: una factura o cotización que paga
+  // cosas aprobadas en pedidos locales (solo Marte).
+  tipo: "LIBRE" | "DOCUMENTO";
+  documento: string;
+  lineas: LineaDocumento[];
   // PRODUCTO: se elige un producto del almacén. MANUAL: servicio u otro, se escribe a mano.
   modo: "PRODUCTO" | "MANUAL";
   productoTexto: string;
@@ -35,12 +43,43 @@ interface ItemForm {
   descuento: string;
 }
 
-const itemVacio = (): ItemForm => ({ modo: "PRODUCTO", productoTexto: "", referencia: "", descripcion: "", cantidad: "1", precioUnit: "", descuento: "0" });
+const itemVacio = (): ItemForm => ({
+  tipo: "LIBRE",
+  documento: "",
+  lineas: [],
+  modo: "PRODUCTO",
+  productoTexto: "",
+  referencia: "",
+  descripcion: "",
+  cantidad: "1",
+  precioUnit: "",
+  descuento: "0"
+});
+const documentoVacio = (): ItemForm => ({ ...itemVacio(), tipo: "DOCUMENTO", modo: "MANUAL" });
+
+const totalItem = (item: ItemForm) =>
+  item.tipo === "DOCUMENTO"
+    ? totalDocumento(item.lineas)
+    : Math.max(0, aNumeroForm(item.cantidad) * aNumeroForm(item.precioUnit) - aNumeroForm(item.descuento));
+
+// Nº de ítem que se imprime: con documentos de pedidos la numeración corre seguida (1-9, 10-12, 13…)
+function referenciasAutomaticas(items: ItemForm[]) {
+  let siguiente = 1;
+  return items.map((item) => {
+    const n = item.tipo === "DOCUMENTO" ? Math.max(1, item.lineas.length) : 1;
+    const desde = siguiente;
+    siguiente += n;
+    return n === 1 ? String(desde) : `${desde}-${desde + n - 1}`;
+  });
+}
 
 const aNumero = (texto: string) => {
   const valor = Number(texto.replace(",", "."));
   return Number.isFinite(valor) ? valor : 0;
 };
+function aNumeroForm(texto: string) {
+  return aNumero(texto);
+}
 
 function useRetardo<T>(valor: T, ms = 300): T {
   const [retardado, setRetardado] = useState(valor);
@@ -137,6 +176,31 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       })),
     [productosQuery.data]
   );
+  // Lo aprobado en pedidos locales que falta comprar (al editar, cuenta también lo de esta solicitud)
+  const porComprar = useQuery({
+    queryKey: ["pedidos-locales", "por-comprar", solicitud?.id ?? null],
+    queryFn: () => pedidosApi.porComprar(solicitud?.id),
+    enabled: isOpen && empresa === "MARTE",
+    staleTime: 0,
+    retry: false
+  });
+  const disponibles = useMemo(() => porComprar.data ?? [], [porComprar.data]);
+  // Cuánto se puede comprar de una línea en un documento: lo que falta menos lo puesto en los otros documentos
+  const libreEn = useCallback(
+    (indiceItem: number) => (pedidoLineaId: string) => {
+      const libre = disponibles.find((d) => d.id === pedidoLineaId)?.libre ?? 0;
+      const enOtros = items.reduce(
+        (suma, item, i) =>
+          i === indiceItem || item.tipo !== "DOCUMENTO"
+            ? suma
+            : suma + item.lineas.filter((l) => l.pedidoLineaId === pedidoLineaId).reduce((a, l) => a + aNumero(l.cantidad), 0),
+        0
+      );
+      return Math.max(0, Math.round((libre - enOtros) * 100) / 100);
+    },
+    [disponibles, items]
+  );
+  const hayDocumentos = items.some((item) => item.tipo === "DOCUMENTO");
   const opcionesBeneficiario = useMemo<SearchSelectOption[]>(
     () =>
       (beneficiarios.data?.data ?? []).map((b, indice) => ({
@@ -187,15 +251,37 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setObservaciones(solicitud.observaciones ?? "");
       setItems(
         solicitud.items.length
-          ? solicitud.items.map((item) => ({
-              modo: "MANUAL" as const,
-              productoTexto: "",
-              referencia: item.referencia ?? "",
-              descripcion: item.descripcion,
-              cantidad: String(item.cantidad),
-              precioUnit: String(item.precioUnit),
-              descuento: String(item.descuento)
-            }))
+          ? solicitud.items.map((item): ItemForm => {
+              if (item.asignaciones.length > 0) {
+                const lineas: LineaDocumento[] = item.asignaciones.map((a) => ({
+                  pedidoLineaId: a.pedidoLineaId,
+                  descripcion: a.pedidoLinea.descripcion,
+                  unidad: a.pedidoLinea.unidad,
+                  pedidoNumero: a.pedidoLinea.pedido.numero,
+                  area: a.pedidoLinea.pedido.area.nombre,
+                  solicitante: a.pedidoLinea.pedido.solicitante.nombre,
+                  cantidad: String(a.cantidad),
+                  monto: String(a.montoBs)
+                }));
+                return {
+                  ...documentoVacio(),
+                  documento: item.documento ?? "",
+                  lineas,
+                  // Si era la armada sola, se deja vacía para que se vuelva a armar si cambian las líneas
+                  descripcion: item.descripcion === descripcionAutomatica(lineas) ? "" : item.descripcion
+                };
+              }
+              return {
+                ...itemVacio(),
+                modo: "MANUAL" as const,
+                referencia: item.referencia ?? "",
+                documento: item.documento ?? "",
+                descripcion: item.descripcion,
+                cantidad: String(item.cantidad),
+                precioUnit: String(item.precioUnit),
+                descuento: String(item.descuento)
+              };
+            })
           : [itemVacio()]
       );
       const siguiente = {} as Record<TipoFirma, { nombre: string; cargo: string }>;
@@ -250,11 +336,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, guardando, onClose, proveedorModalAbierto, borradorVista]);
 
-  const total = useMemo(
-    () =>
-      items.reduce((suma, item) => suma + Math.max(0, aNumero(item.cantidad) * aNumero(item.precioUnit) - aNumero(item.descuento)), 0),
-    [items]
-  );
+  const total = useMemo(() => items.reduce((suma, item) => suma + totalItem(item), 0), [items]);
 
   if (!isOpen) return null;
 
@@ -330,6 +412,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     if (llenaItems) {
       setItems(
         pedido.items.map((item) => ({
+          ...itemVacio(),
           modo: "PRODUCTO" as const,
           productoTexto: item.producto?.nombre ?? "",
           referencia: "",
@@ -368,23 +451,40 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   // Arma, con lo que hay en pantalla, la solicitud tal como se imprimiría (sin guardar nada)
   function abrirVistaPrevia() {
     const fechaIso = fecha.length >= 10 ? fecha : hoyIso();
-    const lineas = items
-      .filter((item) => item.descripcion.trim() || item.precioUnit)
-      .map((item, indice) => {
-        const cantidad = aNumero(item.cantidad);
-        const precioUnit = aNumero(item.precioUnit);
-        const descuento = aNumero(item.descuento);
+    const usados = itemsConContenido();
+    const referencias = referenciasAutomaticas(usados);
+    const lineas = usados.map((item, indice) => {
+      if (item.tipo === "DOCUMENTO") {
+        const subtotal = totalDocumento(item.lineas);
         return {
           id: `borrador-${indice}`,
           orden: indice + 1,
-          referencia: item.referencia.trim() || null,
-          descripcion: item.descripcion.trim(),
-          cantidad,
-          precioUnit,
-          descuento,
-          total: Math.max(0, cantidad * precioUnit - descuento)
+          referencia: referencias[indice]!,
+          documento: item.documento.trim() || null,
+          descripcion: item.descripcion.trim() || descripcionAutomatica(item.lineas),
+          cantidad: 1,
+          precioUnit: subtotal,
+          descuento: 0,
+          total: subtotal,
+          asignaciones: []
         };
-      });
+      }
+      const cantidad = aNumero(item.cantidad);
+      const precioUnit = aNumero(item.precioUnit);
+      const descuento = aNumero(item.descuento);
+      return {
+        id: `borrador-${indice}`,
+        orden: indice + 1,
+        referencia: hayDocumentos ? referencias[indice]! : item.referencia.trim() || null,
+        documento: null,
+        descripcion: item.descripcion.trim(),
+        cantidad,
+        precioUnit,
+        descuento,
+        total: Math.max(0, cantidad * precioUnit - descuento),
+        asignaciones: []
+      };
+    });
     const numeroBorrador = Number(numero);
     setBorradorVista({
       id: solicitud?.id ?? "borrador",
@@ -418,10 +518,43 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     });
   }
 
+  // Las líneas vacías no se guardan; los documentos de pedidos siempre (se validan aparte)
+  function itemsConContenido() {
+    return items.filter((item) => item.tipo === "DOCUMENTO" || item.descripcion.trim() || item.precioUnit);
+  }
+
+  // Revisa los documentos de pedidos antes de enviar; devuelve el error o null
+  function errorDocumentos(): string | null {
+    let n = 0;
+    for (const [indice, item] of items.entries()) {
+      if (item.tipo !== "DOCUMENTO") continue;
+      n += 1;
+      const nombre = item.documento.trim() ? `Documento ${n} (Nº ${item.documento.trim()})` : `Documento ${n}`;
+      if (item.lineas.length === 0) return `${nombre}: elige lo aprobado que paga, o quítalo.`;
+      const libre = libreEn(indice);
+      for (const l of item.lineas) {
+        const cantidad = aNumero(l.cantidad);
+        if (!(cantidad > 0)) return `${nombre}, «${l.descripcion}»: la cantidad debe ser mayor a cero.`;
+        if (cantidad > libre(l.pedidoLineaId) + 0.0001) return `${nombre}, «${l.descripcion}»: solo faltan comprar ${libre(l.pedidoLineaId)} ${l.unidad}.`;
+        if (!l.monto.trim() || aNumero(l.monto) < 0) return `${nombre}, «${l.descripcion}»: escribe cuánto cuesta.`;
+      }
+    }
+    return null;
+  }
+
   function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!proveedorId) {
       showError("Elige el beneficiario de la lista de proveedores o créalo con el botón Nuevo.");
+      return;
+    }
+    const problema = errorDocumentos();
+    if (problema) {
+      showError(problema);
+      return;
+    }
+    if (hayDocumentos && compraId) {
+      showError("Una solicitud con pedidos locales no se liga a un pedido de compra: quita el pedido de compra relacionado.");
       return;
     }
     const numeroEntero = Number(numero);
@@ -436,21 +569,38 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       observaciones: observaciones.trim() || null,
       proveedorId,
       compraId: compraId || null,
-      // Ligada a un pedido existente, se recibe por ese pedido
-      paraAlmacen: paraAlmacen && !compraId,
+      // Ligada a un pedido existente, se recibe por ese pedido. Con pedidos locales va siempre a almacén.
+      paraAlmacen: hayDocumentos || (paraAlmacen && !compraId),
       beneficiarioNombre: beneficiario.trim(),
       beneficiarioNit: nit.trim() || null,
       banco: banco.trim() || null,
       cuenta: cuenta.trim() || null,
-      items: items
-        .filter((item) => item.descripcion.trim() || item.precioUnit)
-        .map((item) => ({
-          referencia: item.referencia.trim() || null,
-          descripcion: item.descripcion.trim(),
-          cantidad: aNumero(item.cantidad),
-          precioUnit: aNumero(item.precioUnit),
-          descuento: aNumero(item.descuento)
-        })),
+      items: itemsConContenido().map((item) =>
+        item.tipo === "DOCUMENTO"
+          ? {
+              // Nº de ítem y total los arma el servidor
+              referencia: null,
+              descripcion: item.descripcion.trim(),
+              documento: item.documento.trim() || null,
+              pedidos: item.lineas.map((l) => ({
+                pedidoLineaId: l.pedidoLineaId,
+                cantidad: Math.round(aNumero(l.cantidad) * 100) / 100,
+                montoBs: Math.round(aNumero(l.monto) * 100) / 100
+              })),
+              cantidad: 1,
+              precioUnit: totalDocumento(item.lineas),
+              descuento: 0
+            }
+          : {
+              // Con documentos la numeración es automática y seguida
+              referencia: hayDocumentos ? null : item.referencia.trim() || null,
+              descripcion: item.descripcion.trim(),
+              documento: null,
+              cantidad: aNumero(item.cantidad),
+              precioUnit: aNumero(item.precioUnit),
+              descuento: aNumero(item.descuento)
+            }
+      ),
       guardarFirmantes,
       firmas: Object.fromEntries(
         TIPOS_FIRMA.map((tipo) => [tipo, { nombre: firmas[tipo].nombre.trim(), cargo: firmas[tipo].cargo.trim() || null }])
@@ -611,18 +761,42 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold">Detalle de lo que se paga</h3>
-              <button
-                type="button"
-                onClick={() => setItems((actuales) => [...actuales, itemVacio()])}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-outline-variant)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-primary)]"
-              >
-                <Plus size={14} /> Agregar ítem
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {empresa === "MARTE" ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setItems((actuales) => {
+                        // Si solo hay una línea vacía, el documento la reemplaza
+                        const vacia = actuales.length === 1 && actuales[0]!.tipo === "LIBRE" && !actuales[0]!.descripcion.trim() && !actuales[0]!.precioUnit;
+                        return vacia ? [documentoVacio()] : [...actuales, documentoVacio()];
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-primary)]"
+                  >
+                    <ClipboardList size={14} /> Agregar factura de pedidos locales
+                    {disponibles.length > 0 ? <span className="rounded-full bg-[var(--color-on-primary)]/20 px-1.5">{disponibles.length}</span> : null}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setItems((actuales) => [...actuales, itemVacio()])}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-outline-variant)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-primary)]"
+                >
+                  <Plus size={14} /> {hayDocumentos ? "Agregar otro gasto (flete, etc.)" : "Agregar ítem"}
+                </button>
+              </div>
             </div>
+            {hayDocumentos ? (
+              <p className="mb-2 text-xs text-[var(--color-on-surface-variant)]">
+                Cada documento es una factura o cotización: elige lo aprobado que paga y cuánto cuesta cada cosa. Lo de pedidos va a almacén;
+                los otros gastos (flete, etc.) no.
+              </p>
+            ) : null}
             <div className="space-y-2">
-              <div className="hidden grid-cols-12 gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)] sm:grid">
+              <div className={`${hayDocumentos ? "hidden" : "hidden sm:grid"} grid-cols-12 gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]`}>
                 <span className="col-span-2">Ítem</span>
                 <span className="col-span-4">Descripción</span>
                 <span className="col-span-1">Cant.</span>
@@ -631,7 +805,26 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
                 <span className="col-span-1 text-right">Total</span>
               </div>
               {items.map((item, indice) => {
-                const totalItem = Math.max(0, aNumero(item.cantidad) * aNumero(item.precioUnit) - aNumero(item.descuento));
+                if (item.tipo === "DOCUMENTO") {
+                  return (
+                    <DocumentoPedidos
+                      key={indice}
+                      numero={items.slice(0, indice + 1).filter((x) => x.tipo === "DOCUMENTO").length}
+                      documento={item.documento}
+                      onDocumento={(texto) => cambiarItem(indice, { documento: texto })}
+                      descripcion={item.descripcion}
+                      onDescripcion={(texto) => cambiarItem(indice, { descripcion: texto })}
+                      lineas={item.lineas}
+                      onLineas={(lineas) => cambiarItem(indice, { lineas })}
+                      onQuitar={() => quitarItem(indice)}
+                      disponibles={disponibles}
+                      libreDe={libreEn(indice)}
+                      cargando={porComprar.isLoading}
+                      errorCarga={porComprar.isError}
+                    />
+                  );
+                }
+                const totalLinea = totalItem(item);
                 return (
                   <div key={indice} className="space-y-1.5 rounded-lg border border-[var(--color-border-soft)] p-2">
                     <div className="flex items-center gap-2">
@@ -669,13 +862,13 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
                       )}
                     </div>
                     <div className="grid grid-cols-12 items-center gap-2">
-                    <input className={`${inputClassName} col-span-6 sm:col-span-2`} placeholder="Nº" title="Número de ítem (corto). Si lo dejas vacío se numera solo." maxLength={8} value={item.referencia} onChange={(e) => cambiarItem(indice, { referencia: e.target.value })} />
+                    <input className={`${inputClassName} col-span-6 sm:col-span-2`} placeholder={hayDocumentos ? "Auto" : "Nº"} title={hayDocumentos ? "Con documentos de pedidos los ítems se numeran solos" : "Número de ítem (corto). Si lo dejas vacío se numera solo."} maxLength={8} disabled={hayDocumentos} value={hayDocumentos ? "" : item.referencia} onChange={(e) => cambiarItem(indice, { referencia: e.target.value })} />
                     <input className={`${inputClassName} col-span-6 sm:col-span-4`} placeholder="Descripción" value={item.descripcion} onChange={(e) => cambiarItem(indice, { descripcion: e.target.value })} />
                     <input className={`${inputClassName} col-span-3 sm:col-span-1`} inputMode="decimal" placeholder="Cant." value={item.cantidad} onChange={(e) => cambiarItem(indice, { cantidad: e.target.value })} />
                     <input className={`${inputClassName} col-span-4 sm:col-span-2`} inputMode="decimal" placeholder="Precio" value={item.precioUnit} onChange={(e) => cambiarItem(indice, { precioUnit: e.target.value })} />
                     <input className={`${inputClassName} col-span-3 sm:col-span-1`} inputMode="decimal" placeholder="Desc." value={item.descuento} onChange={(e) => cambiarItem(indice, { descuento: e.target.value })} />
                     <div className="col-span-2 flex items-center justify-end gap-1 text-xs font-semibold sm:col-span-2">
-                      <span className="tabular-nums">{totalItem.toFixed(2)}</span>
+                      <span className="tabular-nums">{totalLinea.toFixed(2)}</span>
                       <button
                         type="button"
                         onClick={() => quitarItem(indice)}
@@ -700,11 +893,13 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
           </div>
 
           <label className="flex items-start gap-2 rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-high)] p-3 text-sm">
-            <input type="checkbox" className="mt-1" checked={paraAlmacen && !compraId} disabled={Boolean(compraId)} onChange={(e) => setParaAlmacen(e.target.checked)} />
+            <input type="checkbox" className="mt-1" checked={hayDocumentos || (paraAlmacen && !compraId)} disabled={Boolean(compraId) || hayDocumentos} onChange={(e) => setParaAlmacen(e.target.checked)} />
             <span>
               <strong>Es para almacén</strong>
               <span className="block text-xs text-[var(--color-on-surface-variant)]">
-                {compraId
+                {hayDocumentos
+                  ? "Lleva cosas de pedidos locales: almacén registra la llegada de cada una y avisa a quien pidió."
+                  : compraId
                   ? "Ya está ligada a un pedido de compra: se recibe por ese pedido."
                   : empresa === "EMUSA"
                     ? "Almacén lo verá y registrará lo que llegue, sin cambiar el stock."

@@ -10,6 +10,7 @@ import {
   type LineaRecepcion,
   type SolicitudAlmacen
 } from "@/features/almacenSolicitudes/almacenSolicitudes";
+import { RecepcionPedidos } from "@/features/almacenSolicitudes/RecepcionPedidos";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import { useProductosQuery } from "@/features/productos/hooks/useProductos";
 import { ApiError } from "@/shared/api/core/apiError";
@@ -335,13 +336,18 @@ function FormularioRecepcion({ solicitud, canRecibir, canDeshacer }: { solicitud
 
 function descargarExcel(solicitudes: SolicitudAlmacen[], empresa: EmpresaAlmacen) {
   const encabezado = ["Fecha llegada", "Solicitud", "Proveedor", "Detalle pedido", "Código", "Lo que llegó", "Cantidad", "Unidad", "Monto Bs", "Precio unit. Bs", "Documento", "Recibió", "Nota"];
+  // Lo de pedidos locales se registra sin cambiar el stock, pero igual va al Excel
   const filas = solicitudes.flatMap((s) =>
-    s.recepciones.filter((r) => !r.yaCargado).flatMap((r) =>
+    s.recepciones.filter((r) => !r.yaCargado || r.lineas.some((l) => l.asignacionId)).flatMap((r) =>
       r.lineas.map((l) => [
         fecha(r.fecha),
         numeroDe(s),
         s.proveedor,
-        s.items.find((i) => i.id === l.solicitudItemId)?.descripcion ?? "",
+        (() => {
+          const lp = l.asignacionId ? s.lineasPedido.find((x) => x.id === l.asignacionId) : undefined;
+          if (lp) return `Pedido local N° ${String(lp.pedido.numero).padStart(4, "0")} (${lp.pedido.area})${lp.documento ? ` · Doc. ${lp.documento}` : ""}`;
+          return s.items.find((i) => i.id === l.solicitudItemId)?.descripcion ?? "";
+        })(),
         l.codigo ?? "",
         l.noIngresa ? "No ingresa a almacén" : l.descripcion,
         l.cantidad,
@@ -369,7 +375,8 @@ export function RecepcionSolicitudesPanel({ canRecibir, canDeshacer }: { canReci
   // Se pide siempre todo: el Excel y la solicitud recién completada deben seguir a mano
   const consulta = useSolicitudesAlmacenQuery(empresa, true);
   const completas = consulta.data?.data ?? [];
-  const visibles = completas.filter((s) => todas || s.llegada !== "COMPLETA");
+  // Lo que llegó de pedidos y falta entregar al área sigue a la vista
+  const visibles = completas.filter((s) => todas || s.llegada !== "COMPLETA" || s.porRecoger > 0);
   const actual = completas.find((s) => s.id === seleccion);
 
   return (
@@ -421,12 +428,17 @@ export function RecepcionSolicitudesPanel({ canRecibir, canDeshacer }: { canReci
               >
                 <span className="flex justify-between gap-2">
                   <span className="truncate text-sm font-semibold">{s.proveedor}</span>
-                  <span className="whitespace-nowrap text-[11px] font-semibold text-[var(--color-warning)]">{LLEGADA[s.llegada]}</span>
+                  <span className="whitespace-nowrap text-[11px] font-semibold text-[var(--color-warning)]">
+                    {s.porRecoger > 0 ? `Por entregar (${s.porRecoger})` : LLEGADA[s.llegada]}
+                  </span>
                 </span>
+                {s.conPedidos ? <span className="block text-[11px] font-semibold text-[var(--color-primary)]">Pedidos locales</span> : null}
                 <span className={`block ${suave}`}>
                   {numeroDe(s)} · {fecha(s.fecha)} · {bs(s.total)} · {s.estado === "PAGADA" ? "Pagada" : "Sin pagar"}
                 </span>
-                <span className={`block truncate ${suave}`}>{s.items.map((i) => i.descripcion).join(" · ")}</span>
+                <span className={`block truncate ${suave}`}>
+                  {(s.conPedidos ? s.lineasPedido.map((l) => l.descripcion) : s.items.map((i) => i.descripcion)).join(" · ")}
+                </span>
               </button>
             </li>
           ))}
@@ -436,7 +448,11 @@ export function RecepcionSolicitudesPanel({ canRecibir, canDeshacer }: { canReci
       <article className={`${tarjeta} xl:self-start`}>
         <h2 className="mb-4 text-lg font-bold">Lo que llegó</h2>
         {actual ? (
-          <FormularioRecepcion key={actual.id} solicitud={actual} canRecibir={canRecibir} canDeshacer={canDeshacer} />
+          actual.conPedidos ? (
+            <RecepcionPedidos key={actual.id} solicitud={actual} canRecibir={canRecibir} canDeshacer={canDeshacer} />
+          ) : (
+            <FormularioRecepcion key={actual.id} solicitud={actual} canRecibir={canRecibir} canDeshacer={canDeshacer} />
+          )
         ) : (
           <p className="text-sm text-[var(--color-on-surface-variant)]">Elige una solicitud de la lista.</p>
         )}
