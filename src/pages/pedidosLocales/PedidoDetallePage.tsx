@@ -4,6 +4,7 @@ import { ArrowLeft, Ban, Check, CheckCheck, FileDown, PencilLine, StickyNote, X,
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { pedidosApi, type LineaPedido } from "@/features/pedidosLocales/api";
 import { useAccionPedido, useContextoPedidos, useDetallePedido } from "@/features/pedidosLocales/hooks";
+import { MotivoSugerido, recordarMotivo } from "@/features/pedidosLocales/MotivoSugerido";
 import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { descargarPedidoPdf } from "@/features/pedidosLocales/pdf";
 import { CaminoPedido, Chip, aspectoLinea, aspectoPedido, cantidadTexto, cuando, dia, fechaHora, numeroPedido } from "@/features/pedidosLocales/ui";
@@ -62,7 +63,7 @@ export function PedidoDetallePage() {
         const { [l.id]: _quitar, ...resto } = d;
         return resto;
       }
-      return { ...d, [l.id]: { accion, cantidad: d[l.id]?.cantidad ?? cantidadTexto(l.cantidad), motivo: d[l.id]?.motivo ?? "" } };
+      return { ...d, [l.id]: { accion, cantidad: d[l.id]?.cantidad ?? cantidadTexto(l.cantidad), motivo: "", proveedor: d[l.id]?.proveedor ?? null } };
     });
 
   const aprobarTodo = () =>
@@ -77,7 +78,8 @@ export function PedidoDetallePage() {
         const cant = Number(d.cantidad.replace(",", "."));
         if (!(cant > 0)) return showError(`"${l.descripcion}": la cantidad aprobada debe ser mayor a cero.`);
         if (cant > l.cantidad) return showError(`"${l.descripcion}": no se puede aprobar más de lo pedido (${cantidadTexto(l.cantidad)}).`);
-        lineas.push({ id: l.id, accion: "APROBAR" as const, cantidad: Math.round(cant * 100) / 100, proveedorId: d.proveedor?.id ?? null });
+        const menos = cant < l.cantidad;
+        lineas.push({ id: l.id, accion: "APROBAR" as const, cantidad: Math.round(cant * 100) / 100, proveedorId: d.proveedor?.id ?? null, ...(menos && d.motivo.trim() ? { motivo: d.motivo.trim() } : {}) });
       } else {
         if (d.motivo.trim().length < 3) return showError(`"${l.descripcion}": escribe por qué se rechaza.`);
         lineas.push({ id: l.id, accion: "RECHAZAR" as const, motivo: d.motivo.trim() });
@@ -86,6 +88,7 @@ export function PedidoDetallePage() {
     if (lineas.length === 0) return showError("Marca al menos una línea: aprobar o rechazar.");
     try {
       await revisar.mutateAsync({ id: p.id, lineas });
+      for (const l of lineas) if (l.motivo) recordarMotivo(l.accion === "RECHAZAR" ? "RECHAZO" : "MENOS", l.motivo);
       setDecisiones({});
       showSuccess("Revisión guardada. Se le avisó a quien pidió.");
     } catch (error) {
@@ -130,6 +133,7 @@ export function PedidoDetallePage() {
             { lineaId: aCerrar.id, motivo: motivoCierre.trim() },
             {
               onSuccess: () => {
+                recordarMotivo("CIERRE", motivoCierre);
                 setACerrar(null);
                 showSuccess("Listo. Se le avisó a quien pidió.");
               },
@@ -141,15 +145,7 @@ export function PedidoDetallePage() {
         <p className="mb-2">
           «{aCerrar?.descripcion}» estaba aprobado. Escribe por qué al final no se comprará; quien pidió lo verá.
         </p>
-        <textarea
-          value={motivoCierre}
-          onChange={(e) => setMotivoCierre(e.target.value)}
-          rows={3}
-          maxLength={300}
-          autoFocus
-          className="w-full rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2"
-          placeholder="Ej: el proveedor ya no lo tiene"
-        />
+        <MotivoSugerido tipo="CIERRE" value={motivoCierre} onChange={setMotivoCierre} autoFocus placeholder="Elige un motivo o escribe el tuyo" />
       </ConfirmDialog>
 
       <header className="flex items-start gap-3">
@@ -296,8 +292,8 @@ export function PedidoDetallePage() {
                     </button>
                   </div>
                   {d?.accion === "APROBAR" ? (
-                    <label className="flex items-center gap-2 text-sm">
-                      Cantidad aprobada
+                    <label className="flex flex-wrap items-center gap-2 text-sm">
+                      Cantidad que apruebas (pidieron {cantidadTexto(l.cantidad)})
                       <input
                         inputMode="decimal"
                         value={d.cantidad}
@@ -306,6 +302,12 @@ export function PedidoDetallePage() {
                       />
                       {l.unidad}
                     </label>
+                  ) : null}
+                  {d?.accion === "APROBAR" && Number(d.cantidad.replace(",", ".")) > 0 && Number(d.cantidad.replace(",", ".")) < l.cantidad ? (
+                    <div className="space-y-1">
+                      <span className="text-sm">Aprobarás menos de lo pedido. ¿Por qué? <span className="text-[var(--color-on-surface-variant)]">(opcional, lo verá quien pidió)</span></span>
+                      <MotivoSugerido tipo="MENOS" value={d.motivo} onChange={(t) => setDecisiones((x) => ({ ...x, [l.id]: { ...d, motivo: t } }))} />
+                    </div>
                   ) : null}
                   {d?.accion === "APROBAR" ? (
                     <div className="space-y-1">
@@ -330,12 +332,12 @@ export function PedidoDetallePage() {
                     </div>
                   ) : null}
                   {d?.accion === "RECHAZAR" ? (
-                    <input
+                    <MotivoSugerido
+                      tipo="RECHAZO"
                       value={d.motivo}
-                      onChange={(e) => setDecisiones((x) => ({ ...x, [l.id]: { ...d, motivo: e.target.value } }))}
-                      maxLength={300}
-                      placeholder="¿Por qué se rechaza? (lo verá quien pidió)"
-                      className="w-full rounded-lg border border-[var(--color-error)] bg-[var(--color-surface-container)] px-3 py-2 text-sm"
+                      error
+                      onChange={(t) => setDecisiones((x) => ({ ...x, [l.id]: { ...d, motivo: t } }))}
+                      placeholder="¿Por qué se rechaza? Elige uno o escribe el tuyo (lo verá quien pidió)"
                     />
                   ) : null}
                 </div>

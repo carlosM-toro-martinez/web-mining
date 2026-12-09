@@ -9,6 +9,7 @@ export const contextoSchema = z.object({
   areas: z.array(z.object({ id: z.number(), nombre: z.string() })),
   puedeAprobar: z.boolean(),
   puedeVerTodo: z.boolean(),
+  puedeCotizar: z.boolean().default(false),
   puedeUsar: z.boolean()
 });
 export type ContextoPedidos = z.infer<typeof contextoSchema>;

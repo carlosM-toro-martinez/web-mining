@@ -56,36 +56,25 @@ export function NotificacionesBell() {
   // null = todavía no cargó la primera vez
   const anterior = useRef<number | null>(null);
 
-  // Suena al abrir la app con avisos sin leer, y cada vez que llega uno nuevo
+  // Suena SOLO cuando llega un aviso nuevo (y siempre con un mensaje que dice cuál es).
+  // Al abrir la app solo suena si hay un aviso sin leer de los últimos 30 minutos.
+  // Lo viejo sin leer no vuelve a sonar: queda el numerito rojo en la campanita.
   useEffect(() => {
     if (!consulta.data) return;
     const previo = anterior.current;
-    if ((previo === null && noLeidas > 0) || (previo !== null && noLeidas > previo)) {
-      sonarCampanita();
-      avisarQueSuena();
-    }
     anterior.current = noLeidas;
-  }, [consulta.data, noLeidas]);
-
-  // Siempre que suena, también se dice POR QUÉ: un mensaje con lo que está sin leer
-  const sinLeer = useRef<string[]>([]);
-  sinLeer.current = items.filter((n) => !n.leida).map((n) => n.titulo);
-  const avisarQueSuena = () => {
-    const t = sinLeer.current;
-    if (t.length === 0) return;
-    showSuccess(`🔔 ${t.length === 1 ? "Tienes 1 aviso sin leer" : `Tienes ${t.length} avisos sin leer`}: «${t[0]}»${t.length > 1 ? ` y ${t.length - 1} más` : ""}.`, 12_000);
-  };
-  // Si hay avisos sin leer, vuelve a sonar cada 5 minutos hasta que se atiendan
-  const hayPendientes = noLeidas > 0;
-  useEffect(() => {
-    if (!hayPendientes) return;
-    const t = window.setInterval(() => {
-      sonarCampanita();
-      avisarQueSuena();
-    }, 5 * 60_000);
-    return () => window.clearInterval(t);
+    const sinLeer = items.filter((n) => !n.leida);
+    const recientes = sinLeer.filter((n) => Date.now() - new Date(n.createdAt).getTime() < 30 * 60_000);
+    const hayNuevo = previo === null ? recientes.length > 0 : noLeidas > previo;
+    if (!hayNuevo) return;
+    const nuevos = previo === null ? recientes : sinLeer.slice(0, Math.max(1, noLeidas - previo));
+    sonarCampanita();
+    const [primero] = nuevos;
+    if (primero) {
+      showSuccess(`🔔 ${primero.titulo}${nuevos.length > 1 ? ` (y ${nuevos.length - 1} aviso${nuevos.length > 2 ? "s" : ""} más)` : ""}`, 12_000);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hayPendientes]);
+  }, [consulta.data, noLeidas]);
 
   return (
     <div ref={caja} className="relative">
