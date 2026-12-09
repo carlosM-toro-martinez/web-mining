@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FileDown, FileText, Search } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileDown, FileText, Search, Trash2, Undo2 } from "lucide-react";
 import { pedidosApi, type Cotizacion } from "@/features/pedidosLocales/api";
 import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { codigoCotizacion, descargarCotizacionPdf } from "@/features/pedidosLocales/cotizacionPdf";
 import { descargarCotizacionExcel } from "@/features/pedidosLocales/cotizacionExcel";
 import { cantidadTexto, cuando, numeroPedido } from "@/features/pedidosLocales/ui";
+import { useContextoPedidos } from "@/features/pedidosLocales/hooks";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
@@ -23,6 +24,14 @@ export function CotizacionesPage() {
   const [buscar, setBuscar] = useState("");
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const [generando, setGenerando] = useState(false);
+  const contexto = useContextoPedidos();
+  const puedeAprobar = Boolean(contexto.data?.puedeAprobarCotizacion);
+  const puedeEliminar = Boolean(contexto.data?.puedeEliminarCotizacion);
+  const [filtro, setFiltro] = useState<"TODAS" | "POR_APROBAR" | "APROBADAS">("TODAS");
+  const [buscarCot, setBuscarCot] = useState("");
+  const [verHasta, setVerHasta] = useState(8);
+  const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [trabajando, setTrabajando] = useState<string | null>(null);
 
   const lineas = useMemo(() => porComprar.data ?? [], [porComprar.data]);
 
@@ -54,6 +63,17 @@ export function CotizacionesPage() {
     return proveedor ? [...lista.filter((l) => l.proveedor?.id === proveedor.id), ...lista.filter((l) => l.proveedor?.id !== proveedor.id)] : lista;
   }, [lineas, buscar, proveedor]);
 
+  // Agrupado por pedido (el más antiguo primero) para que se entienda de dónde viene cada cosa
+  const porPedido = useMemo(() => {
+    const grupos = new Map<string, { pedido: (typeof visibles)[number]["pedido"]; lineas: typeof visibles }>();
+    for (const l of visibles) {
+      const g = grupos.get(l.pedido.id) ?? { pedido: l.pedido, lineas: [] };
+      g.lineas.push(l);
+      grupos.set(l.pedido.id, g);
+    }
+    return [...grupos.values()].sort((a, b) => a.pedido.numero - b.pedido.numero);
+  }, [visibles]);
+
   const alternar = (id: string) =>
     setMarcadas((actual) => {
       const s = new Set(actual);
@@ -69,9 +89,7 @@ export function CotizacionesPage() {
     setGenerando(true);
     try {
       const cot = await pedidosApi.crearCotizacion({ proveedorId: proveedor.id, lineaIds: ids, nota: nota.trim() || null });
-      descargarCotizacionExcel(cot);
-      descargarCotizacionPdf(cot);
-      showSuccess(`Cotización ${codigoCotizacion(cot)} lista. Se descargaron el Excel y el PDF.`);
+      showSuccess(`Cotización ${codigoCotizacion(cot)} lista. Descárgala abajo, en «Cotizaciones hechas», en Excel o PDF.`);
       setMarcadas(new Set());
       setNota("");
       await Promise.all([qc.invalidateQueries({ queryKey: ["pedidos-locales"] }), qc.invalidateQueries({ queryKey: ["pedidosLocales"] })]);
@@ -82,6 +100,37 @@ export function CotizacionesPage() {
     }
   };
 
+  const refrescar = () => Promise.all([qc.invalidateQueries({ queryKey: ["pedidos-locales"] }), qc.invalidateQueries({ queryKey: ["pedidosLocales"] })]);
+  const accion = async (id: string, que: "aprobar" | "quitar" | "eliminar", texto: string) => {
+    setTrabajando(id);
+    try {
+      if (que === "aprobar") await pedidosApi.aprobarCotizacion(id);
+      else if (que === "quitar") await pedidosApi.quitarAprobacionCotizacion(id);
+      else await pedidosApi.eliminarCotizacion(id);
+      showSuccess(texto);
+      setConfirmando(null);
+      await refrescar();
+    } catch (error) {
+      showError(mensajeDeError(error, "No se pudo hacer el cambio."));
+    } finally {
+      setTrabajando(null);
+    }
+  };
+
+  const todas = historial.data ?? [];
+  // Aprobada = la elegida; "Descartada" = otra cotización de las mismas cosas ya fue aprobada
+  const lineasAprobadas = useMemo(() => new Set(todas.filter((c) => c.aprobada).flatMap((c) => c.lineas.map((l) => l.pedidoLineaId).filter(Boolean))), [todas]);
+  const estadoDe = (c: Cotizacion) => (c.aprobada ? "APROBADA" : c.lineas.some((l) => l.pedidoLineaId && lineasAprobadas.has(l.pedidoLineaId)) ? "DESCARTADA" : "PENDIENTE");
+  const cotVisibles = useMemo(() => {
+    const q = normalizar(buscarCot.trim());
+    return todas.filter((c) => {
+      const est = c.aprobada ? "APROBADA" : c.lineas.some((l) => l.pedidoLineaId && lineasAprobadas.has(l.pedidoLineaId)) ? "DESCARTADA" : "PENDIENTE";
+      if (filtro === "APROBADAS" && est !== "APROBADA") return false;
+      if (filtro === "POR_APROBAR" && est === "APROBADA") return false;
+      return !q || q.split(/\s+/).every((p) => normalizar(`${codigoCotizacion(c)} ${c.proveedor.nombre} ${c.lineas.map((l) => l.descripcion).join(" ")}`).includes(p));
+    });
+  }, [todas, filtro, buscarCot, lineasAprobadas]);
+
   return (
     <section className="mx-auto max-w-3xl space-y-5">
       <Link to="/pedidos-locales" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--color-primary)]">
@@ -89,7 +138,7 @@ export function CotizacionesPage() {
       </Link>
       <header>
         <h1 className="text-2xl font-bold">Cotizaciones</h1>
-        <p className="text-sm text-[var(--color-on-surface-variant)]">Elige el proveedor y lo aprobado que quieres cotizar: se arma un PDF formal con el logo para mandárselo.</p>
+        <p className="text-sm text-[var(--color-on-surface-variant)]">Elige el proveedor y lo aprobado que quieres cotizar: se crea la cotización y la descargas en Excel o PDF formal con el logo para mandársela.</p>
       </header>
 
       <div className="space-y-3 rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-4">
@@ -123,31 +172,68 @@ export function CotizacionesPage() {
         {porComprar.isError ? <p className="text-sm text-[var(--color-error)]">{mensajeDeError(porComprar.error, "No se pudo cargar lo aprobado.")}</p> : null}
         {!porComprar.isLoading && visibles.length === 0 ? <p className="text-sm text-[var(--color-on-surface-variant)]">No hay cosas aprobadas por comprar.</p> : null}
 
-        <ul className="space-y-1.5">
-          {visibles.map((l) => (
-            <li key={l.id}>
-              <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${marcadas.has(l.id) ? "border-[var(--color-primary)] bg-[color-mix(in_srgb,var(--color-primary)_8%,transparent)]" : "border-[var(--color-border-soft)]"}`}>
-                <input type="checkbox" className="mt-1 h-4 w-4" checked={marcadas.has(l.id)} onChange={() => alternar(l.id)} />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold leading-snug">{l.descripcion}</span>
-                  <span className="block text-sm">
-                    <b>{cantidadTexto(l.libre)}</b> {l.unidad}
-                    {l.comprado > 0 ? <span className="text-xs text-[var(--color-on-surface-variant)]"> (ya se compró {cantidadTexto(l.comprado)})</span> : null}
+        {visibles.length > 1 ? (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[var(--color-on-surface-variant)]">
+              {visibles.length} {visibles.length === 1 ? "cosa" : "cosas"} por cotizar · {marcadas.size} marcadas
+            </span>
+            <span className="flex gap-3 font-semibold text-[var(--color-primary)]">
+              <button type="button" onClick={() => setMarcadas((a) => new Set([...a, ...visibles.map((l) => l.id)]))}>Marcar todo lo que se ve</button>
+              <button type="button" onClick={() => setMarcadas(new Set())}>Quitar marcas</button>
+            </span>
+          </div>
+        ) : null}
+        <div className="max-h-[32rem] space-y-3 overflow-y-auto pr-1">
+          {porPedido.map((g) => {
+            const todas = g.lineas.every((l) => marcadas.has(l.id));
+            return (
+              <section key={g.pedido.id} className="rounded-xl border border-[var(--color-border-soft)]">
+                <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-[var(--color-border-soft)] bg-[var(--color-surface-container)] px-3 py-1.5 text-xs">
+                  <span className="min-w-0 break-words">
+                    <b className="text-sm">Pedido {numeroPedido(g.pedido.numero)}</b> · {g.pedido.area.nombre} · {g.pedido.solicitante.nombre}
                   </span>
-                  <span className="block text-xs text-[var(--color-on-surface-variant)]">
-                    Pedido {numeroPedido(l.pedido.numero)} · {l.pedido.area.nombre} · {l.pedido.solicitante.nombre}
-                    {l.proveedor ? ` · Comprar a: ${l.proveedor.nombre}` : ""}
-                  </span>
-                  {l.cotizada.length > 0 ? (
-                    <span className="mt-0.5 inline-block rounded-md bg-[color-mix(in_srgb,var(--color-warning)_20%,transparent)] px-1.5 py-0.5 text-xs font-semibold">
-                      Ya cotizada: {l.cotizada.map((c) => `COT-${String(c.numero).padStart(4, "0")}/${c.anio}`).join(", ")}
-                    </span>
-                  ) : null}
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMarcadas((a) => {
+                        const n = new Set(a);
+                        for (const l of g.lineas) {
+                          if (todas) n.delete(l.id);
+                          else n.add(l.id);
+                        }
+                        return n;
+                      })
+                    }
+                    className="shrink-0 font-semibold text-[var(--color-primary)]"
+                  >
+                    {todas ? "Quitar todo el pedido" : "Marcar todo el pedido"}
+                  </button>
+                </header>
+                <ul className="grid gap-1.5 p-2 sm:grid-cols-2">
+                  {g.lineas.map((l) => (
+                    <li key={l.id}>
+                      <label className={`flex h-full cursor-pointer items-start gap-2 rounded-lg border px-2 py-1.5 text-sm ${marcadas.has(l.id) ? "border-[var(--color-primary)] bg-[color-mix(in_srgb,var(--color-primary)_8%,transparent)]" : "border-[var(--color-border-soft)]"}`}>
+                        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={marcadas.has(l.id)} onChange={() => alternar(l.id)} />
+                        <span className="min-w-0 flex-1 leading-snug">
+                          <span className="block break-words font-semibold">{l.descripcion}</span>
+                          <span className="block text-xs text-[var(--color-on-surface-variant)]">
+                            <b className="text-[var(--color-on-surface)]">{cantidadTexto(l.libre)}</b> {l.unidad}
+                            {l.proveedor ? ` · ${l.proveedor.nombre}` : ""}
+                          </span>
+                          {l.cotizada.length > 0 ? (
+                            <span className="mt-0.5 inline-block rounded bg-[color-mix(in_srgb,var(--color-warning)_20%,transparent)] px-1 text-[11px] font-semibold">
+                              Cotizada {l.cotizada.map((c) => `COT-${String(c.numero).padStart(4, "0")}`).join(", ")}
+                            </span>
+                          ) : null}
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
 
         <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={500} placeholder="Nota para el proveedor (opcional)" className="w-full rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2 text-sm" />
         <button
@@ -156,37 +242,99 @@ export function CotizacionesPage() {
           disabled={generando || marcadas.size === 0 || !proveedor}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--color-primary)] px-6 py-3.5 text-base font-bold text-[var(--color-on-primary)] shadow-lg disabled:opacity-40"
         >
-          <FileDown size={20} />
-          {generando ? "Preparando…" : !proveedor ? "Elige el proveedor" : marcadas.size === 0 ? "Marca lo que quieres cotizar" : `Hacer cotización en Excel y PDF (${marcadas.size})`}
+          <FileText size={20} />
+          {generando ? "Preparando…" : !proveedor ? "Elige el proveedor" : marcadas.size === 0 ? "Marca lo que quieres cotizar" : `Crear cotización (${marcadas.size})`}
         </button>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-3">
         <h2 className="flex items-center gap-2 font-bold">
           <FileText size={18} /> Cotizaciones hechas
+          {todas.length > 0 ? <span className="text-sm font-normal text-[var(--color-on-surface-variant)]">({todas.length})</span> : null}
         </h2>
+        <p className="text-xs text-[var(--color-on-surface-variant)]">
+          Puedes mandar la misma cotización a varios proveedores. Cuando decidas cuál conviene, apruébala: solo la aprobada pasa a la solicitud de pago.
+        </p>
+        {todas.length > 4 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-w-48 flex-1 items-center gap-2 rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2">
+              <Search size={16} className="text-[var(--color-on-surface-variant)]" />
+              <input value={buscarCot} onChange={(e) => { setBuscarCot(e.target.value); setVerHasta(8); }} placeholder="Buscar por número, proveedor o producto" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+            </label>
+            {(["TODAS", "POR_APROBAR", "APROBADAS"] as const).map((f) => (
+              <button key={f} type="button" onClick={() => { setFiltro(f); setVerHasta(8); }} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${filtro === f ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]" : "border-[var(--color-outline-variant)]"}`}>
+                {f === "TODAS" ? "Todas" : f === "POR_APROBAR" ? "Por aprobar" : "Aprobadas"}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {historial.isLoading ? <p className="text-sm text-[var(--color-on-surface-variant)]">Cargando…</p> : null}
-        {(historial.data ?? []).length === 0 && !historial.isLoading ? <p className="text-sm text-[var(--color-on-surface-variant)]">Todavía no hay cotizaciones.</p> : null}
-        {(historial.data ?? []).map((c: Cotizacion) => (
-          <article key={c.id} className="flex items-center gap-3 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold">
-                {codigoCotizacion(c)} · {c.proveedor.nombre}
-              </p>
-              <p className="text-xs text-[var(--color-on-surface-variant)]">
-                {c.lineas.length} {c.lineas.length === 1 ? "cosa" : "cosas"} · {c.creadoPor.nombre} · {cuando(c.creadoEn)}
-              </p>
-            </div>
-            <div className="flex shrink-0 gap-1.5">
-              <button type="button" onClick={() => descargarCotizacionExcel(c)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-2 text-sm font-semibold hover:border-[var(--color-primary)]">
-                <FileDown size={16} /> Excel
-              </button>
-              <button type="button" onClick={() => descargarCotizacionPdf(c)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-2 text-sm font-semibold hover:border-[var(--color-primary)]">
-                <FileDown size={16} /> PDF
-              </button>
-            </div>
-          </article>
-        ))}
+        {todas.length === 0 && !historial.isLoading ? <p className="text-sm text-[var(--color-on-surface-variant)]">Todavía no hay cotizaciones.</p> : null}
+        {todas.length > 0 && cotVisibles.length === 0 ? <p className="text-sm text-[var(--color-on-surface-variant)]">Ninguna cotización coincide.</p> : null}
+        <div className="grid items-start gap-2 sm:grid-cols-2">
+        {cotVisibles.slice(0, verHasta).map((c: Cotizacion) => {
+          const est = estadoDe(c);
+          const ocupado = trabajando === c.id;
+          return (
+            <article key={c.id} className={`space-y-2 rounded-xl border p-3 ${est === "APROBADA" ? "border-[var(--color-success)] bg-[color-mix(in_srgb,var(--color-success)_8%,transparent)]" : "border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)]"}`}>
+              <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-semibold">
+                    {codigoCotizacion(c)} · {c.proveedor.nombre}
+                  </p>
+                  <p className="text-xs text-[var(--color-on-surface-variant)]">
+                    {c.lineas.length} {c.lineas.length === 1 ? "cosa" : "cosas"} · {c.creadoPor.nombre} · {cuando(c.creadoEn)}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${est === "APROBADA" ? "bg-[var(--color-success)] text-white" : est === "DESCARTADA" ? "bg-[var(--color-surface-container-high)] text-[var(--color-on-surface-variant)]" : "bg-[color-mix(in_srgb,var(--color-warning)_25%,transparent)]"}`}
+                >
+                  {est === "APROBADA" ? "Aprobada" : est === "DESCARTADA" ? "Otra fue aprobada" : "Por aprobar"}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => descargarCotizacionExcel(c)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-1.5 text-sm font-semibold hover:border-[var(--color-primary)]">
+                  <FileDown size={15} /> Excel
+                </button>
+                <button type="button" onClick={() => descargarCotizacionPdf(c)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-1.5 text-sm font-semibold hover:border-[var(--color-primary)]">
+                  <FileDown size={15} /> PDF
+                </button>
+                {puedeAprobar && est === "PENDIENTE" ? (
+                  <button type="button" disabled={ocupado} onClick={() => void accion(c.id, "aprobar", `${codigoCotizacion(c)} aprobada: ya se puede armar la solicitud de pago con ella.`)} className="flex items-center gap-1.5 rounded-xl bg-[var(--color-success)] px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50">
+                    <CheckCircle2 size={15} /> Aprobar esta
+                  </button>
+                ) : null}
+                {puedeAprobar && est === "APROBADA" ? (
+                  <button type="button" disabled={ocupado} onClick={() => void accion(c.id, "quitar", `Se quitó la aprobación de ${codigoCotizacion(c)}.`)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
+                    <Undo2 size={15} /> Quitar aprobación
+                  </button>
+                ) : null}
+                {puedeEliminar ? (
+                  confirmando === c.id ? (
+                    <span className="flex items-center gap-1.5">
+                      <button type="button" disabled={ocupado} onClick={() => void accion(c.id, "eliminar", `${codigoCotizacion(c)} eliminada.`)} className="rounded-xl bg-[var(--color-error)] px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50">
+                        Sí, eliminar
+                      </button>
+                      <button type="button" onClick={() => setConfirmando(null)} className="rounded-xl border border-[var(--color-outline-variant)] px-3 py-1.5 text-sm font-semibold">
+                        No
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmando(c.id)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-1.5 text-sm font-semibold text-[var(--color-error)] hover:border-[var(--color-error)]">
+                      <Trash2 size={15} /> Eliminar
+                    </button>
+                  )
+                ) : null}
+              </div>
+            </article>
+          );
+        })}
+        </div>
+        {cotVisibles.length > verHasta ? (
+          <button type="button" onClick={() => setVerHasta((n) => n + 10)} className="w-full rounded-xl border border-[var(--color-outline-variant)] py-2 text-sm font-semibold hover:border-[var(--color-primary)]">
+            Ver más ({cotVisibles.length - verHasta} restantes)
+          </button>
+        ) : null}
       </div>
     </section>
   );

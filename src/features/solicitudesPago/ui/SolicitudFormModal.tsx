@@ -215,9 +215,11 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     staleTime: 0,
     retry: false
   });
+  const [buscarCot, setBuscarCot] = useState("");
   const cotizacionesAbiertas = useMemo(() => {
     const usadas = new Set(items.flatMap((item) => (item.tipo === "DOCUMENTO" ? item.lineas.map((l) => l.pedidoLineaId) : [])));
     return (cotizacionesQuery.data ?? [])
+      .filter((c) => c.aprobada)
       .map((c) => {
         const lineas = c.lineas.flatMap((l) => {
           const d = l.pedidoLineaId ? disponibles.find((x) => x.id === l.pedidoLineaId) : undefined;
@@ -752,9 +754,12 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
 
           {cotizacionesAbiertas.length > 0 ? (
             <div className="space-y-2 rounded-xl border-2 border-[var(--color-success)] p-3">
-              <p className="text-sm font-bold text-[var(--color-success)]">Elige una cotización y se llena todo: proveedor y lo cotizado. Solo falta poner los precios.</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {cotizacionesAbiertas.map(({ cot, lineas }, indice) => (
+              <p className="text-sm font-bold text-[var(--color-success)]">Elige una cotización aprobada y se llena todo: proveedor y lo cotizado. Solo falta poner los precios.</p>
+              {cotizacionesAbiertas.length > 4 ? (
+                <input value={buscarCot} onChange={(e) => setBuscarCot(e.target.value)} placeholder="Buscar por número o proveedor" className={inputClassName} />
+              ) : null}
+              <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                {cotizacionesAbiertas.map(({ cot, lineas }, indice) => ({ cot, lineas, indice })).filter(({ cot }) => !buscarCot.trim() || `COT-${String(cot.numero).padStart(4, "0")}/${cot.anio} ${cot.proveedor.nombre}`.toLowerCase().includes(buscarCot.trim().toLowerCase())).map(({ cot, lineas, indice }) => (
                   <button
                     key={cot.id}
                     type="button"

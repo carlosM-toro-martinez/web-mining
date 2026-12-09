@@ -1,6 +1,6 @@
 // Pedidos locales: datos que vienen del servidor.
 import { z } from "zod";
-import { getRequest, postRequest, putRequest } from "@/shared/api/core/request";
+import { deleteRequest, getRequest, postRequest, putRequest } from "@/shared/api/core/request";
 
 const BASE = "/api/pedidos-locales";
 
@@ -10,6 +10,8 @@ export const contextoSchema = z.object({
   puedeAprobar: z.boolean(),
   puedeVerTodo: z.boolean(),
   puedeCotizar: z.boolean().default(false),
+  puedeAprobarCotizacion: z.boolean().default(false),
+  puedeEliminarCotizacion: z.boolean().default(false),
   puedeUsar: z.boolean()
 });
 export type ContextoPedidos = z.infer<typeof contextoSchema>;
@@ -134,6 +136,9 @@ export const cotizacionSchema = z.object({
   nota: z.string().nullable(),
   proveedor: z.object({ id: z.number(), nombre: z.string(), nit: z.string().nullable(), contacto: z.string().nullable(), lugar: z.string().nullable() }),
   creadoPor: personaSchema,
+  aprobada: z.boolean().default(false),
+  aprobadaEn: z.string().nullable().default(null),
+  aprobadaPor: personaSchema.nullable().default(null),
   lineas: z.array(z.object({ id: z.string(), orden: z.number(), descripcion: z.string(), unidad: z.string(), cantidad: z.number(), pedidoLineaId: z.string().nullable() }))
 });
 export type Cotizacion = z.infer<typeof cotizacionSchema>;
@@ -171,6 +176,9 @@ export const pedidosApi = {
     getRequest({ url: `${BASE}/cotizaciones`, schema: dato(z.object({ cotizaciones: z.array(cotizacionSchema) })) }).then((r) => r.data.cotizaciones),
   crearCotizacion: (payload: { proveedorId: number; lineaIds: string[]; nota?: string | null }) =>
     postRequest({ url: `${BASE}/cotizaciones`, body: payload, schema: dato(cotizacionSchema) }).then((r) => r.data),
+  aprobarCotizacion: (id: string) => postRequest({ url: `${BASE}/cotizaciones/${id}/aprobar`, body: {}, schema: dato(cotizacionSchema) }).then((r) => r.data),
+  quitarAprobacionCotizacion: (id: string) => postRequest({ url: `${BASE}/cotizaciones/${id}/quitar-aprobacion`, body: {}, schema: dato(cotizacionSchema) }).then((r) => r.data),
+  eliminarCotizacion: (id: string) => deleteRequest({ url: `${BASE}/cotizaciones/${id}`, schema: dato(z.object({ id: z.string() })) }).then((r) => r.data),
   revisar: (id: string, lineas: { id: string; accion: "APROBAR" | "RECHAZAR"; cantidad?: number; motivo?: string | null; proveedorId?: number | null }[]) =>
     postRequest({ url: `${BASE}/${id}/revision`, body: { lineas }, schema: dato(pedidoSchema) }).then((r) => r.data),
   porComprar: (excluirSolicitudId?: string) =>
