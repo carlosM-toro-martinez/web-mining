@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardList, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ClipboardList, Plus, Save, Search, Trash2, UserPlus, X } from "lucide-react";
 import { pedidosApi } from "@/features/pedidosLocales/api";
 import { DocumentoPedidos, descripcionAutomatica, totalDocumento, type LineaDocumento } from "@/features/solicitudesPago/ui/DocumentoPedidos";
 import { documentoDeCompra, fechaDeCompra, formatBs as formatBsCompra, formatCantidad, formatFecha, llegadaDeEstado, valorItem } from "@/features/compras/lib/compraResumen";
@@ -10,8 +10,11 @@ import {
   useBeneficiariosQuery,
   useCreateSolicitudMutation,
   useDefaultsSolicitudQuery,
+  useEliminarBorradorMutation,
+  useGuardarBorradorMutation,
   useUpdateSolicitudMutation
 } from "@/features/solicitudesPago/hooks/useSolicitudesPago";
+import type { BorradorSolicitud } from "@/features/solicitudesPago/api/solicitudesPagoApi";
 import { ETIQUETA_FIRMA, TIPOS_FIRMA, formatBs, firmaDe } from "@/features/solicitudesPago/lib/etiquetas";
 import type { Empresa } from "@/features/solicitudesPago/lib/empresas";
 import { empresaDe } from "@/features/solicitudesPago/lib/empresas";
@@ -105,16 +108,33 @@ interface Props {
   mes: number;
   // Empresa que se está viendo: una solicitud nueva se crea en ella
   empresa: Empresa;
+  // Borrador que se continúa (solo para una solicitud nueva)
+  borrador?: BorradorSolicitud | null;
 }
 
-export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empresa: empresaVista }: Props) {
+const PASOS = [
+  { n: 1, titulo: "Proveedor" },
+  { n: 2, titulo: "Qué se paga" },
+  { n: 3, titulo: "Datos de pago" },
+  { n: 4, titulo: "Revisar y crear" }
+] as const;
+
+export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empresa: empresaVista, borrador = null }: Props) {
   const { showError, showSuccess } = useToast();
   const crear = useCreateSolicitudMutation();
+  const guardarBorrador = useGuardarBorradorMutation();
+  const eliminarBorrador = useEliminarBorradorMutation();
   const actualizar = useUpdateSolicitudMutation();
   const editando = Boolean(solicitud);
-  const guardando = crear.isPending || actualizar.isPending;
+  const guardando = crear.isPending || actualizar.isPending || guardarBorrador.isPending;
   const empresa = solicitud ? empresaDe(solicitud.empresa) : empresaVista;
 
+  const [paso, setPaso] = useState(1);
+  const [borradorId, setBorradorId] = useState<string | null>(null);
+  const [guardadoSnap, setGuardadoSnap] = useState<string | null>(null);
+  const [restaurado, setRestaurado] = useState(false);
+  const [confirmandoSalida, setConfirmandoSalida] = useState(false);
+  const [editarFirmas, setEditarFirmas] = useState(false);
   const [fecha, setFecha] = useState(hoyIso());
   const [numero, setNumero] = useState("");
   const [solicitadoPor, setSolicitadoPor] = useState("");
@@ -336,6 +356,30 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
         siguiente[tipo] = { nombre: firma?.nombre ?? "", cargo: firma?.cargo ?? "" };
       }
       setFirmas(siguiente);
+    } else if (borrador) {
+      // Se continúa un borrador: lo escrito vuelve tal cual; la fecha y el número se calculan de nuevo
+      const d = borrador.datos as Record<string, unknown>;
+      const texto = (v: unknown) => (typeof v === "string" ? v : "");
+      const hoy = hoyIso();
+      setFecha(hoy.startsWith(`${anio}-${String(mes).padStart(2, "0")}`) ? hoy : `${anio}-${String(mes).padStart(2, "0")}-01`);
+      setNumero("");
+      setSolicitadoPor(texto(d.solicitadoPor));
+      setBeneficiario(texto(d.beneficiario));
+      setNit(texto(d.nit));
+      setBanco(texto(d.banco));
+      setCuenta(texto(d.cuenta));
+      setProveedorId(typeof d.proveedorId === "number" ? d.proveedorId : null);
+      setCompraId(texto(d.compraId));
+      setPedidoTexto(texto(d.pedidoTexto));
+      setParaAlmacen(d.paraAlmacen === true);
+      setRellenoPorPedido({ beneficiario: false, items: false });
+      setCotizacion(texto(d.cotizacion));
+      setDestino(texto(d.destino));
+      setInformeUso(texto(d.informeUso));
+      setObservaciones(texto(d.observaciones));
+      setItems(Array.isArray(d.items) && d.items.length > 0 ? (d.items as ItemForm[]) : [itemVacio()]);
+      if (d.firmas && typeof d.firmas === "object") setFirmas((actual) => ({ ...actual, ...(d.firmas as Record<TipoFirma, { nombre: string; cargo: string }>) }));
+      setGuardarFirmantes(false);
     } else {
       // Fecha dentro del mes que se está viendo si hoy cae en otro mes
       const hoy = hoyIso();
@@ -356,13 +400,22 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setObservaciones("");
       setItems([itemVacio()]);
     }
-  }, [isOpen, solicitud, anio, mes]);
+    setPaso(solicitud ? 2 : borrador && typeof borrador.datos.paso === "number" ? Math.min(4, Math.max(1, borrador.datos.paso)) : 1);
+    setBorradorId(solicitud ? null : (borrador?.id ?? null));
+    setGuardadoSnap(null);
+    setRestaurado(Boolean(borrador) && !solicitud);
+    setEditarFirmas(false);
+    setConfirmandoSalida(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, solicitud, borrador, anio, mes]);
 
   // Valores sugeridos de la última solicitud (solo para una nueva)
   useEffect(() => {
     if (!isOpen || editando || !defaults.data) return;
     const d = defaults.data.data;
     setNumero(String(d.siguienteNumero));
+    // Un borrador conserva lo que ya se había escrito de firmantes
+    if (borrador) return;
     setSolicitadoPor(d.solicitadoPor);
     // La primera vez se ofrece dejar estos nombres como predeterminados; después ya quedan guardados
     setGuardarFirmantes(!d.predeterminadosGuardados);
@@ -371,20 +424,99 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       siguiente[tipo] = { nombre: d.firmas[tipo]?.nombre ?? "", cargo: d.firmas[tipo]?.cargo ?? "" };
     }
     setFirmas(siguiente);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editando, defaults.data]);
 
   useEffect(() => {
     if (!isOpen) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !guardando && !proveedorModalAbierto && !borradorVista) onClose();
+      if (event.key === "Escape" && !guardando && !proveedorModalAbierto && !borradorVista) pedirCerrar();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, guardando, onClose, proveedorModalAbierto, borradorVista]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, guardando, onClose, proveedorModalAbierto, borradorVista, confirmandoSalida, items, proveedorId, beneficiario, destino, observaciones]);
 
   const total = useMemo(() => items.reduce((suma, item) => suma + totalItem(item), 0), [items]);
 
+  // Cotizaciones aprobadas por pagar, agrupadas por proveedor: así se encuentran aunque haya cien
+  const gruposCot = useMemo(() => {
+    const grupos = new Map<number, { proveedor: { id: number; nombre: string; nit: string | null }; cotizaciones: { cot: (typeof cotizacionesAbiertas)[number]["cot"]; lineas: (typeof cotizacionesAbiertas)[number]["lineas"]; indice: number }[] }>();
+    cotizacionesAbiertas.forEach(({ cot, lineas }, indice) => {
+      const grupo = grupos.get(cot.proveedor.id) ?? { proveedor: cot.proveedor, cotizaciones: [] };
+      grupo.cotizaciones.push({ cot, lineas, indice });
+      grupos.set(cot.proveedor.id, grupo);
+    });
+    return [...grupos.values()].sort((a, b) => a.proveedor.nombre.localeCompare(b.proveedor.nombre));
+  }, [cotizacionesAbiertas]);
+
+  // Lo escrito, para saber si quedó algo sin guardar al cerrar
+  const hayContenido = Boolean(proveedorId || beneficiario.trim() || destino.trim() || observaciones.trim() || items.some((i) => i.tipo === "DOCUMENTO" || i.descripcion.trim() || i.precioUnit));
+  const instantanea = JSON.stringify([beneficiario, nit, banco, cuenta, proveedorId, compraId, paraAlmacen, cotizacion, destino, informeUso, observaciones, items, solicitadoPor, firmas]);
+  const sinGuardar = !editando && hayContenido && instantanea !== guardadoSnap;
+  useEffect(() => {
+    // Al continuar un borrador, lo recién cargado cuenta como guardado
+    if (restaurado) {
+      setGuardadoSnap(instantanea);
+      setRestaurado(false);
+    }
+  }, [restaurado, instantanea]);
+
   if (!isOpen) return null;
+
+  function pedirCerrar() {
+    if (guardando) return;
+    if (sinGuardar) setConfirmandoSalida(true);
+    else onClose();
+  }
+
+  function datosBorrador(): Record<string, unknown> {
+    return { beneficiario, nit, banco, cuenta, proveedorId, compraId, pedidoTexto, paraAlmacen, cotizacion, destino, informeUso, observaciones, items, solicitadoPor, firmas, paso };
+  }
+
+  function guardarComoBorrador(salir: boolean) {
+    const id = borradorId ?? crypto.randomUUID();
+    guardarBorrador.mutate(
+      { id, empresa, titulo: beneficiario.trim() || null, datos: datosBorrador() },
+      {
+        onSuccess: () => {
+          setBorradorId(id);
+          setGuardadoSnap(instantanea);
+          showSuccess("Borrador guardado. Lo encuentras en «Borradores» de Solicitudes de pago.");
+          if (salir) onClose();
+          else setConfirmandoSalida(false);
+        },
+        onError: (error: unknown) => showError(error instanceof ApiError ? error.message : "No se pudo guardar el borrador.")
+      }
+    );
+  }
+
+  // Lo que falta para poder pasar al paso siguiente; null si está completo
+  function problemaDelPaso(p: number): string | null {
+    if (p === 1 && !proveedorId) return "Elige el proveedor (a quién se paga) de la lista, o créalo con el botón Nuevo.";
+    if (p === 2) {
+      const usados = itemsConContenido();
+      if (usados.length === 0) return "Agrega lo que se paga: una cotización, una factura de pedidos locales o un ítem.";
+      const doc = errorDocumentos();
+      if (doc) return doc;
+      if (hayDocumentos && compraId) return "Una solicitud con pedidos locales no se liga a un pedido de compra: quita el pedido de compra relacionado.";
+      const sinTexto = usados.find((i) => i.tipo === "LIBRE" && !i.descripcion.trim());
+      if (sinTexto) return "Hay un ítem sin descripción: escribe qué se paga.";
+    }
+    return null;
+  }
+
+  function irAlPaso(destinoPaso: number) {
+    if (destinoPaso <= paso) return setPaso(destinoPaso);
+    for (let p = paso; p < destinoPaso; p += 1) {
+      const problema = problemaDelPaso(p);
+      if (problema) {
+        showError(problema);
+        return setPaso(p);
+      }
+    }
+    setPaso(destinoPaso);
+  }
 
   function escribirBeneficiario(texto: string) {
     setBeneficiario(texto);
@@ -629,6 +761,11 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
 
   function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Con Enter en un paso intermedio solo se avanza: la solicitud se crea en el último paso
+    if (paso < PASOS.length) {
+      irAlPaso(paso + 1);
+      return;
+    }
     if (!proveedorId) {
       showError("Elige el beneficiario de la lista de proveedores o créalo con el botón Nuevo.");
       return;
@@ -696,6 +833,8 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     const alTerminar = {
       onSuccess: () => {
         showSuccess(editando ? "Solicitud actualizada." : "Solicitud registrada.");
+        // El borrador ya cumplió su función
+        if (borradorId) eliminarBorrador.mutate(borradorId);
         onClose();
       },
       onError: (error: unknown) => showError(error instanceof ApiError ? error.message : "No se pudo guardar la solicitud.")
@@ -705,6 +844,12 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   }
 
   const hayFirmasPrevias = Boolean(solicitud?.firmas.some((f) => f.tipo !== "ELABORADO" && f.firmadoAt));
+  const grupoElegido = proveedorId ? gruposCot.find((g) => g.proveedor.id === proveedorId) : undefined;
+  const gruposVisibles = gruposCot.filter((g) => !buscarCot.trim() || `${g.proveedor.nombre} ${g.proveedor.nit ?? ""}`.toLowerCase().includes(buscarCot.trim().toLowerCase()));
+  const itemsUsados = itemsConContenido();
+  const referenciasResumen = referenciasAutomaticas(itemsUsados);
+  const esUltimo = paso === PASOS.length;
+  const tarjetaClase = "rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container)] p-4";
 
   return (
     <>
@@ -714,383 +859,608 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       aria-modal="true"
       // Sin cierre al hacer clic afuera: se perdía todo lo escrito. Se cierra con la X, Cancelar o Esc.
     >
-      <div className="relative max-h-[94vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-[var(--color-surface-container-high)] p-6 shadow-lg">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={guardando}
-          aria-label="Cerrar"
-          className="absolute right-4 top-4 rounded-lg p-1 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)]"
-        >
-          <X size={18} />
-        </button>
-        <h2 className="mb-1 text-lg font-bold">{editando ? `Editar solicitud Nº ${solicitud?.numero}` : "Nueva solicitud de pago"} · {empresa}</h2>
-        <p className="mb-5 text-sm text-[var(--color-on-surface-variant)]">
-          {hayFirmasPrevias
-            ? "Al guardar cambios se quitan las firmas de Revisó, VºBº y Administración: deben firmar de nuevo."
-            : "Llena lo que sepas; después puedes completar o corregir antes de firmar."}
-        </p>
-        {!editando ? (
+      <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-[var(--color-surface-container-high)] shadow-lg">
+        <div className="shrink-0 border-b border-[var(--color-border-soft)] px-6 pb-4 pt-5">
           <button
             type="button"
-            onClick={vaciarFormulario}
-            className="mb-4 text-xs font-semibold text-[var(--color-on-surface-variant)] underline-offset-2 hover:text-[var(--color-error)] hover:underline"
+            onClick={pedirCerrar}
+            disabled={guardando}
+            aria-label="Cerrar"
+            className="absolute right-4 top-4 rounded-lg p-1 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)]"
           >
-            Vaciar todo el formulario
+            <X size={18} />
           </button>
-        ) : null}
-
-        <form onSubmit={enviar} className="space-y-5">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-            <div>
-              <label className={labelClassName}>Fecha</label>
-              <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={inputClassName} required />
-            </div>
-            <div>
-              <label className={labelClassName}>Nº de solicitud</label>
-              <input type="number" min={1} value={numero} onChange={(e) => setNumero(e.target.value)} className={inputClassName} />
-            </div>
-            <div className="sm:col-span-2">
-              <label className={labelClassName}>Solicitado por</label>
-              <input value={solicitadoPor} onChange={(e) => setSolicitadoPor(e.target.value)} className={inputClassName} />
-            </div>
-          </div>
-
-          {cotizacionesAbiertas.length > 0 ? (
-            <div className="space-y-2 rounded-xl border-2 border-[var(--color-success)] p-3">
-              <p className="text-sm font-bold text-[var(--color-success)]">Elige una cotización aprobada y se llena todo: proveedor y lo cotizado. Solo falta poner los precios.</p>
-              {cotizacionesAbiertas.length > 4 ? (
-                <input value={buscarCot} onChange={(e) => setBuscarCot(e.target.value)} placeholder="Buscar por número o proveedor" className={inputClassName} />
-              ) : null}
-              <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-                {cotizacionesAbiertas.map(({ cot, lineas }, indice) => ({ cot, lineas, indice })).filter(({ cot }) => !buscarCot.trim() || `COT-${String(cot.numero).padStart(4, "0")}/${cot.anio} ${cot.proveedor.nombre}`.toLowerCase().includes(buscarCot.trim().toLowerCase())).map(({ cot, lineas, indice }) => (
-                  <button
-                    key={cot.id}
-                    type="button"
-                    onClick={() => elegirCotizacion(indice)}
-                    className="rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2 text-left text-sm hover:border-[var(--color-success)]"
-                  >
-                    <span className="block font-bold">
-                      COT-{String(cot.numero).padStart(4, "0")}/{cot.anio} · {cot.proveedor.nombre}
-                    </span>
-                    <span className="block text-xs text-[var(--color-on-surface-variant)]">
-                      {lineas.length} {lineas.length === 1 ? "cosa" : "cosas"} por pagar{lineas.length < cot.lineas.length ? ` (de ${cot.lineas.length} cotizadas)` : ""}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+          <h2 className="pr-8 text-lg font-bold">
+            {editando ? `Editar solicitud Nº ${solicitud?.numero}` : borradorId ? "Borrador de solicitud de pago" : "Nueva solicitud de pago"} · {empresa}
+          </h2>
+          {hayFirmasPrevias ? (
+            <p className="mt-1 text-xs text-[var(--color-warning)]">Al guardar cambios se quitan las firmas de Revisó, VºBº y Administración: deben firmar de nuevo.</p>
           ) : null}
-
-          <div>
-            <label className={labelClassName}>Pedido de compra relacionado (opcional)</label>
-            <SearchSelect
-              text={pedidoTexto}
-              onTextChange={quitarPedido}
-              options={opcionesPedido}
-              onSelect={elegirPedido}
-              filterLocally={false}
-              loading={pedidos.isFetching}
-              placeholder="Buscar por proveedor, producto o factura..."
-              emptyText="No hay pedidos que coincidan."
-            />
-            <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">
-              Al elegirlo se completan el proveedor y el detalle si aún están vacíos.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-            <div className="sm:col-span-2">
-              <label className={labelClassName}>
-                Beneficiario (a quién se paga) <span className="text-[var(--color-error)]">*</span>
-              </label>
-              <div className="flex gap-2">
-                <div className="min-w-0 flex-1">
-                <SearchSelect
-                  text={beneficiario}
-                  onTextChange={escribirBeneficiario}
-                  options={opcionesBeneficiario}
-                  onSelect={elegirBeneficiario}
-                  filterLocally={false}
-                  loading={beneficiarios.isFetching}
-                  placeholder="Buscar proveedor (nombre o NIT)"
-                  emptyText="No hay proveedores con ese nombre. Usa el botón Nuevo para registrarlo."
-                  required
-                  ariaLabel="Beneficiario"
-                />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setProveedorModalAbierto(true)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--color-primary)]/55 px-3 text-xs font-semibold text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/10"
-                  title="Registrar un proveedor nuevo"
-                >
-                  <UserPlus size={15} /> Nuevo
-                </button>
-              </div>
-            </div>
-            <div>
-              <label className={labelClassName}>NIT o C.I.</label>
-              <input value={nit} onChange={(e) => setNit(e.target.value)} className={inputClassName} />
-            </div>
-            <div>
-              <label className={labelClassName}>Cotización Nº</label>
-              <input value={cotizacion} onChange={(e) => setCotizacion(e.target.value)} className={inputClassName} />
-            </div>
-            <div className="sm:col-span-4">
-              <label className={labelClassName}>Destino</label>
-              <input value={destino} onChange={(e) => setDestino(e.target.value)} maxLength={120} placeholder="Para dónde es lo que se compra" className={inputClassName} />
-            </div>
-            {cuentasProveedor.length > 0 ? (
-              <div className="sm:col-span-4">
-                <label className={labelClassName}>Cuentas guardadas de este proveedor</label>
-                <select
-                  value=""
-                  onChange={(e) => {
-                    const elegida = cuentasProveedor.find((c) => String(c.id) === e.target.value);
-                    if (elegida) {
-                      setBanco(elegida.banco);
-                      setCuenta(elegida.cuenta);
-                    }
-                  }}
-                  className={inputClassName}
-                >
-                  <option value="">Elegir una cuenta guardada...</option>
-                  {cuentasProveedor.map((c) => (
-                    <option key={c.id} value={c.id}>{`${c.banco} · ${c.cuenta}`}</option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
-            <div className="sm:col-span-2">
-              <label className={labelClassName}>Banco</label>
-              <input value={banco} onChange={(e) => setBanco(e.target.value)} className={inputClassName} />
-            </div>
-            <div className="sm:col-span-2">
-              <label className={labelClassName}>Nº de cuenta</label>
-              <input value={cuenta} onChange={(e) => setCuenta(e.target.value)} className={inputClassName} />
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold">Detalle de lo que se paga</h3>
-              <div className="flex flex-wrap gap-2">
-                {empresa === "MARTE" ? (
+          <ol className="mt-4 grid grid-cols-4 gap-2" aria-label="Pasos">
+            {PASOS.map((p) => {
+              const hecho = p.n < paso;
+              const actual = p.n === paso;
+              return (
+                <li key={p.n}>
                   <button
                     type="button"
-                    onClick={() =>
-                      setItems((actuales) => {
-                        // Si solo hay una línea vacía, el documento la reemplaza
-                        const vacia = actuales.length === 1 && actuales[0]!.tipo === "LIBRE" && !actuales[0]!.descripcion.trim() && !actuales[0]!.precioUnit;
-                        return vacia ? [documentoVacio()] : [...actuales, documentoVacio()];
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-primary)]"
+                    onClick={() => irAlPaso(p.n)}
+                    aria-current={actual ? "step" : undefined}
+                    className={`flex w-full flex-col items-start gap-1 rounded-lg border-t-4 px-2 pb-1 pt-2 text-left transition sm:flex-row sm:items-center sm:gap-2 ${
+                      actual
+                        ? "border-[var(--color-primary)]"
+                        : hecho
+                          ? "border-[var(--color-success)]"
+                          : "border-[var(--color-outline-variant)] opacity-70"
+                    }`}
                   >
-                    <ClipboardList size={14} /> Agregar factura de pedidos locales
-                    {disponibles.length > 0 ? <span className="rounded-full bg-[var(--color-on-primary)]/20 px-1.5">{disponibles.length}</span> : null}
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                        actual ? "bg-[var(--color-primary)] text-[var(--color-on-primary)]" : hecho ? "bg-[var(--color-success)] text-white" : "bg-[var(--color-surface-container-highest)]"
+                      }`}
+                    >
+                      {hecho ? <Check size={13} /> : p.n}
+                    </span>
+                    <span className={`text-xs font-semibold leading-tight sm:text-sm ${actual ? "" : "text-[var(--color-on-surface-variant)]"}`}>{p.titulo}</span>
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => setItems((actuales) => [...actuales, itemVacio()])}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-outline-variant)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-primary)]"
-                >
-                  <Plus size={14} /> {hayDocumentos ? "Agregar otro gasto (flete, etc.)" : "Agregar ítem"}
-                </button>
-              </div>
-            </div>
-            {delProveedor.length > 0 ? (
-              <button
-                type="button"
-                onClick={agregarDelProveedor}
-                className="mb-2 flex w-full items-center gap-2 rounded-lg border-2 border-dashed border-[var(--color-success)] px-3 py-2 text-left text-sm font-semibold text-[var(--color-success)]"
-              >
-                <ClipboardList size={16} className="shrink-0" />
-                <span>
-                  Hay {delProveedor.length} {delProveedor.length === 1 ? "cosa aprobada" : "cosas aprobadas"} para este proveedor. Toca para agregarlas en una factura: solo falta poner cantidades y montos reales.
-                </span>
-              </button>
-            ) : null}
-            {hayDocumentos ? (
-              <p className="mb-2 text-xs text-[var(--color-on-surface-variant)]">
-                Cada documento es una factura o cotización: elige lo aprobado que paga y cuánto cuesta cada cosa. Lo de pedidos va a almacén;
-                los otros gastos (flete, etc.) no.
-              </p>
-            ) : null}
-            <div className="space-y-2">
-              <div className={`${hayDocumentos ? "hidden" : "hidden sm:grid"} grid-cols-12 gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]`}>
-                <span className="col-span-2">Ítem</span>
-                <span className="col-span-4">Descripción</span>
-                <span className="col-span-1">Cant.</span>
-                <span className="col-span-2">Precio Bs</span>
-                <span className="col-span-1">Desc.</span>
-                <span className="col-span-1 text-right">Total</span>
-              </div>
-              {items.map((item, indice) => {
-                if (item.tipo === "DOCUMENTO") {
-                  return (
-                    <DocumentoPedidos
-                      key={indice}
-                      numero={items.slice(0, indice + 1).filter((x) => x.tipo === "DOCUMENTO").length}
-                      documento={item.documento}
-                      onDocumento={(texto) => cambiarItem(indice, { documento: texto })}
-                      descripcion={item.descripcion}
-                      onDescripcion={(texto) => cambiarItem(indice, { descripcion: texto })}
-                      lineas={item.lineas}
-                      onLineas={(lineas) => cambiarItem(indice, { lineas })}
-                      onQuitar={() => quitarItem(indice)}
-                      disponibles={disponibles}
-                      libreDe={libreEn(indice)}
-                      cargando={porComprar.isLoading}
-                      errorCarga={porComprar.isError}
-                      proveedorId={proveedorId}
-                    />
-                  );
-                }
-                const totalLinea = totalItem(item);
-                return (
-                  <div key={indice} className="space-y-1.5 rounded-lg border border-[var(--color-border-soft)] p-2">
-                    <div className="flex items-center gap-2">
-                      <div className="flex shrink-0 overflow-hidden rounded-lg border border-[var(--color-border-soft)] text-[11px] font-semibold">
-                        {(["PRODUCTO", "MANUAL"] as const).map((modo) => (
-                          <button
-                            key={modo}
-                            type="button"
-                            onClick={() => item.modo !== modo && cambiarModo(indice, modo)}
-                            className={`px-2.5 py-2 transition ${
-                              item.modo === modo
-                                ? "bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                                : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)]"
-                            }`}
-                          >
-                            {modo === "PRODUCTO" ? "Almacén" : "Servicio / otro"}
-                          </button>
-                        ))}
-                      </div>
-                      {item.modo === "PRODUCTO" ? (
-                        <div className="min-w-0 flex-1">
-                          <SearchSelect
-                            text={item.productoTexto}
-                            onTextChange={(texto) => escribirProducto(indice, texto)}
-                            options={opcionesProducto}
-                            onSelect={(opcion) => elegirProducto(indice, opcion)}
-                            loading={productosQuery.isLoading}
-                            placeholder="Buscar un producto del almacén por nombre o código para completar la descripción"
-                            emptyText="No hay productos con ese nombre o código."
-                            ariaLabel="Producto del almacén"
-                          />
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
+        <form onSubmit={enviar} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+            {/* ── Paso 1: proveedor y cotización ── */}
+            {paso === 1 ? (
+              <div className="space-y-5">
+                <div>
+                  <label className={labelClassName}>
+                    ¿A quién se le paga? <span className="text-[var(--color-error)]">*</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <div className="min-w-0 flex-1">
+                      <SearchSelect
+                        text={beneficiario}
+                        onTextChange={escribirBeneficiario}
+                        options={opcionesBeneficiario}
+                        onSelect={elegirBeneficiario}
+                        filterLocally={false}
+                        loading={beneficiarios.isFetching}
+                        placeholder="Buscar proveedor (nombre o NIT)"
+                        emptyText="No hay proveedores con ese nombre. Usa el botón Nuevo para registrarlo."
+                        ariaLabel="Beneficiario"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setProveedorModalAbierto(true)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--color-primary)]/55 px-3 text-xs font-semibold text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/10"
+                      title="Registrar un proveedor nuevo"
+                    >
+                      <UserPlus size={15} /> Nuevo
+                    </button>
+                  </div>
+                  {proveedorId ? (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-success)]">
+                      <Check size={14} /> Proveedor elegido{nit ? ` · NIT ${nit}` : ""}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-[var(--color-on-surface-variant)]">Escribe para buscarlo, o elige abajo uno que tenga cotizaciones aprobadas.</p>
+                  )}
+                </div>
+
+                {empresa === "MARTE" && !editando ? (
+                  <div className="space-y-3 rounded-xl border-2 border-[var(--color-success)] p-4">
+                    <div>
+                      <p className="text-sm font-bold text-[var(--color-success)]">Cotizaciones aprobadas por pagar</p>
+                      <p className="text-xs text-[var(--color-on-surface-variant)]">
+                        Toca «Agregar» en una cotización y se trae todo lo cotizado. Los precios se ponen en el paso siguiente.
+                      </p>
+                    </div>
+                    {cotizacionesQuery.isLoading ? <p className="text-sm text-[var(--color-on-surface-variant)]">Cargando…</p> : null}
+                    {!cotizacionesQuery.isLoading && gruposCot.length === 0 ? (
+                      <p className="text-sm text-[var(--color-on-surface-variant)]">No hay cotizaciones aprobadas por pagar. Puedes agregar lo que se paga a mano en el siguiente paso.</p>
+                    ) : null}
+
+                    {!proveedorId && gruposCot.length > 0 ? (
+                      <>
+                        {gruposCot.length > 5 ? (
+                          <label className="flex items-center gap-2 rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2">
+                            <Search size={16} className="text-[var(--color-on-surface-variant)]" />
+                            <input value={buscarCot} onChange={(e) => setBuscarCot(e.target.value)} placeholder="Buscar proveedor con cotizaciones" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+                          </label>
+                        ) : null}
+                        <div className="grid max-h-72 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                          {gruposVisibles.map((g) => (
+                            <button
+                              key={g.proveedor.id}
+                              type="button"
+                              onClick={() => {
+                                setBeneficiario(g.proveedor.nombre);
+                                setNit(g.proveedor.nit ?? "");
+                                setProveedorId(g.proveedor.id);
+                                setBuscarCot("");
+                              }}
+                              className="rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2 text-left text-sm hover:border-[var(--color-success)]"
+                            >
+                              <span className="block break-words font-bold">{g.proveedor.nombre}</span>
+                              <span className="block text-xs text-[var(--color-on-surface-variant)]">
+                                {g.cotizaciones.length} {g.cotizaciones.length === 1 ? "cotización" : "cotizaciones"} · {g.cotizaciones.reduce((a, c) => a + c.lineas.length, 0)} cosas por pagar
+                              </span>
+                            </button>
+                          ))}
+                          {gruposVisibles.length === 0 ? <p className="text-sm text-[var(--color-on-surface-variant)]">Ningún proveedor coincide.</p> : null}
+                        </div>
+                      </>
+                    ) : null}
+
+                    {proveedorId && gruposCot.length > 0 ? (
+                      grupoElegido ? (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {grupoElegido.cotizaciones.map(({ cot, lineas, indice }) => {
+                            const conPrecios = cot.lineas.every((l) => l.precioUnit != null);
+                            const totalCot = cot.lineas.reduce((a, l) => a + (l.precioUnit ?? 0) * l.cantidad, 0);
+                            return (
+                              <div key={cot.id} className="flex items-center gap-3 rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-3 py-2 text-sm">
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-bold">COT-{String(cot.numero).padStart(4, "0")}/{cot.anio}</p>
+                                  <p className="text-xs text-[var(--color-on-surface-variant)]">
+                                    {lineas.length} {lineas.length === 1 ? "cosa" : "cosas"} por pagar{lineas.length < cot.lineas.length ? ` (de ${cot.lineas.length})` : ""}
+                                    {conPrecios ? ` · ${formatBs(totalCot)}` : ""}
+                                  </p>
+                                </div>
+                                <button type="button" onClick={() => elegirCotizacion(indice)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[var(--color-success)] px-3 py-1.5 text-xs font-bold text-white">
+                                  <Plus size={14} /> Agregar
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       ) : (
-                        <p className="text-xs text-[var(--color-on-surface-variant)]">Escribe la descripción a mano.</p>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-12 items-center gap-2">
-                    <input className={`${inputClassName} col-span-6 sm:col-span-2`} placeholder={hayDocumentos ? "Auto" : "Nº"} title={hayDocumentos ? "Con documentos de pedidos los ítems se numeran solos" : "Número de ítem (corto). Si lo dejas vacío se numera solo."} maxLength={8} disabled={hayDocumentos} value={hayDocumentos ? "" : item.referencia} onChange={(e) => cambiarItem(indice, { referencia: e.target.value })} />
-                    <input className={`${inputClassName} col-span-6 sm:col-span-4`} placeholder="Descripción" value={item.descripcion} onChange={(e) => cambiarItem(indice, { descripcion: e.target.value })} />
-                    <input className={`${inputClassName} col-span-3 sm:col-span-1`} inputMode="decimal" placeholder="Cant." value={item.cantidad} onChange={(e) => cambiarItem(indice, { cantidad: e.target.value })} />
-                    <input className={`${inputClassName} col-span-4 sm:col-span-2`} inputMode="decimal" placeholder="Precio" value={item.precioUnit} onChange={(e) => cambiarItem(indice, { precioUnit: e.target.value })} />
-                    <input className={`${inputClassName} col-span-3 sm:col-span-1`} inputMode="decimal" placeholder="Desc." value={item.descuento} onChange={(e) => cambiarItem(indice, { descuento: e.target.value })} />
-                    <div className="col-span-2 flex items-center justify-end gap-1 text-xs font-semibold sm:col-span-2">
-                      <span className="tabular-nums">{totalLinea.toFixed(2)}</span>
+                        <p className="text-sm text-[var(--color-on-surface-variant)]">Este proveedor no tiene cotizaciones aprobadas por pagar.</p>
+                      )
+                    ) : null}
+
+                    {proveedorId && !hayDocumentos && gruposCot.length > 0 ? (
                       <button
                         type="button"
-                        onClick={() => quitarItem(indice)}
-                        aria-label="Quitar ítem"
-                        className="rounded p-1 text-[var(--color-on-surface-variant)] hover:text-[var(--color-error)]"
+                        onClick={() => {
+                          setBeneficiario("");
+                          setNit("");
+                          setProveedorId(null);
+                        }}
+                        className="text-xs font-semibold text-[var(--color-primary)] underline-offset-2 hover:underline"
                       >
-                        <Trash2 size={14} />
+                        Ver cotizaciones de otros proveedores
                       </button>
-                    </div>
-                    </div>
+                    ) : null}
+
+                    {hayDocumentos ? (
+                      <p className="flex items-center gap-1.5 rounded-lg bg-[color-mix(in_srgb,var(--color-success)_14%,transparent)] px-3 py-2 text-xs font-semibold text-[var(--color-success)]">
+                        <Check size={14} className="shrink-0" />
+                        {cotizacion ? `Agregadas: ${cotizacion}.` : "Ya hay lo cotizado agregado."} Sigue con «Siguiente» para poner los precios.
+                      </p>
+                    ) : null}
                   </div>
-                );
-              })}
-            </div>
-            <div className="mt-3 rounded-lg bg-[var(--color-surface-container-highest)] px-4 py-3 text-sm">
-              <div className="flex items-center justify-between font-bold">
-                <span>Total</span>
-                <span className="tabular-nums">{formatBs(total)}</span>
+                ) : null}
+
+                <details className="rounded-xl border border-[var(--color-border-soft)] px-4 py-3 text-sm" open={Boolean(compraId)}>
+                  <summary className="cursor-pointer font-semibold text-[var(--color-on-surface-variant)]">Más opciones: ligar a un pedido de compra (opcional)</summary>
+                  <div className="mt-3">
+                    <SearchSelect
+                      text={pedidoTexto}
+                      onTextChange={quitarPedido}
+                      options={opcionesPedido}
+                      onSelect={elegirPedido}
+                      filterLocally={false}
+                      loading={pedidos.isFetching}
+                      placeholder="Buscar por proveedor, producto o factura..."
+                      emptyText="No hay pedidos que coincidan."
+                    />
+                    <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">Al elegirlo se completan el proveedor y el detalle si aún están vacíos.</p>
+                  </div>
+                </details>
+                {!editando ? (
+                  <button
+                    type="button"
+                    onClick={vaciarFormulario}
+                    className="text-xs font-semibold text-[var(--color-on-surface-variant)] underline-offset-2 hover:text-[var(--color-error)] hover:underline"
+                  >
+                    Vaciar todo el formulario
+                  </button>
+                ) : null}
               </div>
-              <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">{montoEnLetras(total)}</p>
-            </div>
-          </div>
+            ) : null}
 
-          <label className="flex items-start gap-2 rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-high)] p-3 text-sm">
-            <input type="checkbox" className="mt-1" checked={hayDocumentos || (paraAlmacen && !compraId)} disabled={Boolean(compraId) || hayDocumentos} onChange={(e) => setParaAlmacen(e.target.checked)} />
-            <span>
-              <strong>Es para almacén</strong>
-              <span className="block text-xs text-[var(--color-on-surface-variant)]">
-                {hayDocumentos
-                  ? "Lleva cosas de pedidos locales: almacén registra la llegada de cada una y avisa a quien pidió."
-                  : compraId
-                  ? "Ya está ligada a un pedido de compra: se recibe por ese pedido."
-                  : empresa === "EMUSA"
-                    ? "Almacén lo verá y registrará lo que llegue, sin cambiar el stock."
-                    : "Aparecerá en Pedidos de compra y Recepción; almacén elige el producto al recibir. No hace falta elegirlo aquí."}
-              </span>
-            </span>
-          </label>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClassName}>Informe de uso</label>
-              <textarea rows={2} value={informeUso} onChange={(e) => setInformeUso(e.target.value)} className={inputClassName} />
-            </div>
-            <div>
-              <label className={labelClassName}>Observaciones</label>
-              <textarea rows={2} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} className={inputClassName} />
-            </div>
-          </div>
-
-          <div>
-            <h3 className="mb-1 text-sm font-bold">Nombres que salen en las firmas</h3>
-            <p className="mb-3 text-xs text-[var(--color-on-surface-variant)]">
-              Se imprimen en el formulario. La firma en sí se da desde el detalle de la solicitud.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {TIPOS_FIRMA.map((tipo) => (
-                <div key={tipo} className="grid grid-cols-2 gap-2">
+            {/* ── Paso 2: qué se paga y cuánto ── */}
+            {paso === 2 ? (
+              <div>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <label className={labelClassName}>{ETIQUETA_FIRMA[tipo]}</label>
-                    <input
-                      value={firmas[tipo].nombre}
-                      onChange={(e) => setFirmas((actual) => ({ ...actual, [tipo]: { ...actual[tipo], nombre: e.target.value } }))}
-                      className={inputClassName}
-                      placeholder="Nombre"
-                    />
+                    <h3 className="text-sm font-bold">Lo que se paga a {beneficiario || "este proveedor"}</h3>
+                    {hayDocumentos ? (
+                      <p className="text-xs text-[var(--color-on-surface-variant)]">
+                        Pon cuánto cuesta cada cosa. Lo de pedidos va a almacén; los otros gastos (flete, etc.) no.
+                      </p>
+                    ) : null}
                   </div>
-                  <div>
-                    <label className={labelClassName}>Cargo</label>
-                    <input
-                      value={firmas[tipo].cargo}
-                      onChange={(e) => setFirmas((actual) => ({ ...actual, [tipo]: { ...actual[tipo], cargo: e.target.value } }))}
-                      className={inputClassName}
-                      placeholder="Cargo"
-                    />
+                  <div className="flex flex-wrap gap-2">
+                    {empresa === "MARTE" ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setItems((actuales) => {
+                            // Si solo hay una línea vacía, el documento la reemplaza
+                            const vacia = actuales.length === 1 && actuales[0]!.tipo === "LIBRE" && !actuales[0]!.descripcion.trim() && !actuales[0]!.precioUnit;
+                            return vacia ? [documentoVacio()] : [...actuales, documentoVacio()];
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-primary)]"
+                      >
+                        <ClipboardList size={14} /> Agregar factura de pedidos locales
+                        {disponibles.length > 0 ? <span className="rounded-full bg-[var(--color-on-primary)]/20 px-1.5">{disponibles.length}</span> : null}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setItems((actuales) => [...actuales, itemVacio()])}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-outline-variant)] px-3 py-1.5 text-xs font-semibold hover:border-[var(--color-primary)]"
+                    >
+                      <Plus size={14} /> {hayDocumentos ? "Agregar otro gasto (flete, etc.)" : "Agregar ítem"}
+                    </button>
                   </div>
                 </div>
-              ))}
-            </div>
-            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
-              <input type="checkbox" checked={guardarFirmantes} onChange={(e) => setGuardarFirmantes(e.target.checked)} />
-              Usar estos nombres (y “Solicitado por”) como predeterminados para las próximas solicitudes
-            </label>
+                {delProveedor.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={agregarDelProveedor}
+                    className="mb-2 flex w-full items-center gap-2 rounded-lg border-2 border-dashed border-[var(--color-success)] px-3 py-2 text-left text-sm font-semibold text-[var(--color-success)]"
+                  >
+                    <ClipboardList size={16} className="shrink-0" />
+                    <span>
+                      Hay {delProveedor.length} {delProveedor.length === 1 ? "cosa aprobada" : "cosas aprobadas"} para este proveedor. Toca para agregarlas en una factura: solo falta poner cantidades y montos reales.
+                    </span>
+                  </button>
+                ) : null}
+                <div className="space-y-2">
+                  <div className={`${hayDocumentos ? "hidden" : "hidden sm:grid"} grid-cols-12 gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]`}>
+                    <span className="col-span-2">Ítem</span>
+                    <span className="col-span-4">Descripción</span>
+                    <span className="col-span-1">Cant.</span>
+                    <span className="col-span-2">Precio Bs</span>
+                    <span className="col-span-1">Desc.</span>
+                    <span className="col-span-1 text-right">Total</span>
+                  </div>
+                  {items.map((item, indice) => {
+                    if (item.tipo === "DOCUMENTO") {
+                      return (
+                        <DocumentoPedidos
+                          key={indice}
+                          numero={items.slice(0, indice + 1).filter((x) => x.tipo === "DOCUMENTO").length}
+                          documento={item.documento}
+                          onDocumento={(texto) => cambiarItem(indice, { documento: texto })}
+                          descripcion={item.descripcion}
+                          onDescripcion={(texto) => cambiarItem(indice, { descripcion: texto })}
+                          lineas={item.lineas}
+                          onLineas={(lineas) => cambiarItem(indice, { lineas })}
+                          onQuitar={() => quitarItem(indice)}
+                          disponibles={disponibles}
+                          libreDe={libreEn(indice)}
+                          cargando={porComprar.isLoading}
+                          errorCarga={porComprar.isError}
+                          proveedorId={proveedorId}
+                        />
+                      );
+                    }
+                    const totalLinea = totalItem(item);
+                    return (
+                      <div key={indice} className="space-y-1.5 rounded-lg border border-[var(--color-border-soft)] p-2">
+                        <div className="flex items-center gap-2">
+                          <div className="flex shrink-0 overflow-hidden rounded-lg border border-[var(--color-border-soft)] text-[11px] font-semibold">
+                            {(["PRODUCTO", "MANUAL"] as const).map((modo) => (
+                              <button
+                                key={modo}
+                                type="button"
+                                onClick={() => item.modo !== modo && cambiarModo(indice, modo)}
+                                className={`px-2.5 py-2 transition ${
+                                  item.modo === modo
+                                    ? "bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                                    : "text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)]"
+                                }`}
+                              >
+                                {modo === "PRODUCTO" ? "Almacén" : "Servicio / otro"}
+                              </button>
+                            ))}
+                          </div>
+                          {item.modo === "PRODUCTO" ? (
+                            <div className="min-w-0 flex-1">
+                              <SearchSelect
+                                text={item.productoTexto}
+                                onTextChange={(texto) => escribirProducto(indice, texto)}
+                                options={opcionesProducto}
+                                onSelect={(opcion) => elegirProducto(indice, opcion)}
+                                loading={productosQuery.isLoading}
+                                placeholder="Buscar un producto del almacén por nombre o código para completar la descripción"
+                                emptyText="No hay productos con ese nombre o código."
+                                ariaLabel="Producto del almacén"
+                              />
+                            </div>
+                          ) : (
+                            <p className="text-xs text-[var(--color-on-surface-variant)]">Escribe la descripción a mano.</p>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-12 items-center gap-2">
+                          <input className={`${inputClassName} col-span-6 sm:col-span-2`} placeholder={hayDocumentos ? "Auto" : "Nº"} title={hayDocumentos ? "Con documentos de pedidos los ítems se numeran solos" : "Número de ítem (corto). Si lo dejas vacío se numera solo."} maxLength={8} disabled={hayDocumentos} value={hayDocumentos ? "" : item.referencia} onChange={(e) => cambiarItem(indice, { referencia: e.target.value })} />
+                          <input className={`${inputClassName} col-span-6 sm:col-span-4`} placeholder="Descripción" value={item.descripcion} onChange={(e) => cambiarItem(indice, { descripcion: e.target.value })} />
+                          <input className={`${inputClassName} col-span-3 sm:col-span-1`} inputMode="decimal" placeholder="Cant." value={item.cantidad} onChange={(e) => cambiarItem(indice, { cantidad: e.target.value })} />
+                          <input className={`${inputClassName} col-span-4 sm:col-span-2`} inputMode="decimal" placeholder="Precio" value={item.precioUnit} onChange={(e) => cambiarItem(indice, { precioUnit: e.target.value })} />
+                          <input className={`${inputClassName} col-span-3 sm:col-span-1`} inputMode="decimal" placeholder="Desc." value={item.descuento} onChange={(e) => cambiarItem(indice, { descuento: e.target.value })} />
+                          <div className="col-span-2 flex items-center justify-end gap-1 text-xs font-semibold sm:col-span-2">
+                            <span className="tabular-nums">{totalLinea.toFixed(2)}</span>
+                            <button
+                              type="button"
+                              onClick={() => quitarItem(indice)}
+                              aria-label="Quitar ítem"
+                              className="rounded p-1 text-[var(--color-on-surface-variant)] hover:text-[var(--color-error)]"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-3 rounded-lg bg-[var(--color-surface-container-highest)] px-4 py-3 text-sm">
+                  <div className="flex items-center justify-between font-bold">
+                    <span>Total</span>
+                    <span className="tabular-nums">{formatBs(total)}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">{montoEnLetras(total)}</p>
+                </div>
+              </div>
+            ) : null}
+
+            {/* ── Paso 3: datos de pago ── */}
+            {paso === 3 ? (
+              <div className="space-y-4">
+                <p className="text-sm text-[var(--color-on-surface-variant)]">Revisa a dónde se paga. Si el proveedor ya tenía cuenta guardada, se completa sola.</p>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                  <div className="sm:col-span-2">
+                    <label className={labelClassName}>Beneficiario</label>
+                    <input value={beneficiario} readOnly className={`${inputClassName} opacity-80`} />
+                  </div>
+                  <div>
+                    <label className={labelClassName}>NIT o C.I.</label>
+                    <input value={nit} onChange={(e) => setNit(e.target.value)} className={inputClassName} />
+                  </div>
+                  <div>
+                    <label className={labelClassName}>Cotización Nº</label>
+                    <input value={cotizacion} onChange={(e) => setCotizacion(e.target.value)} className={inputClassName} />
+                  </div>
+                  {cuentasProveedor.length > 0 ? (
+                    <div className="sm:col-span-4">
+                      <label className={labelClassName}>Cuentas guardadas de este proveedor</label>
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const elegida = cuentasProveedor.find((c) => String(c.id) === e.target.value);
+                          if (elegida) {
+                            setBanco(elegida.banco);
+                            setCuenta(elegida.cuenta);
+                          }
+                        }}
+                        className={inputClassName}
+                      >
+                        <option value="">Elegir una cuenta guardada...</option>
+                        {cuentasProveedor.map((c) => (
+                          <option key={c.id} value={c.id}>{`${c.banco} · ${c.cuenta}`}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                  <div className="sm:col-span-2">
+                    <label className={labelClassName}>Banco</label>
+                    <input value={banco} onChange={(e) => setBanco(e.target.value)} className={inputClassName} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelClassName}>Nº de cuenta</label>
+                    <input value={cuenta} onChange={(e) => setCuenta(e.target.value)} className={inputClassName} />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className={labelClassName}>Destino</label>
+                    <input value={destino} onChange={(e) => setDestino(e.target.value)} maxLength={120} placeholder="Para dónde es lo que se compra" className={inputClassName} />
+                  </div>
+                </div>
+                <label className="flex items-start gap-2 rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-high)] p-3 text-sm">
+                  <input type="checkbox" className="mt-1" checked={hayDocumentos || (paraAlmacen && !compraId)} disabled={Boolean(compraId) || hayDocumentos} onChange={(e) => setParaAlmacen(e.target.checked)} />
+                  <span>
+                    <strong>Es para almacén</strong>
+                    <span className="block text-xs text-[var(--color-on-surface-variant)]">
+                      {hayDocumentos
+                        ? "Lleva cosas de pedidos locales: almacén registra la llegada de cada una y avisa a quien pidió."
+                        : compraId
+                          ? "Ya está ligada a un pedido de compra: se recibe por ese pedido."
+                          : empresa === "EMUSA"
+                            ? "Almacén lo verá y registrará lo que llegue, sin cambiar el stock."
+                            : "Aparecerá en Pedidos de compra y Recepción; almacén elige el producto al recibir. No hace falta elegirlo aquí."}
+                    </span>
+                  </span>
+                </label>
+              </div>
+            ) : null}
+
+            {/* ── Paso 4: revisar y crear ── */}
+            {paso === 4 ? (
+              <div className="space-y-4">
+                <div className={tarjetaClase}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]">Se le paga a</p>
+                      <p className="break-words text-base font-bold">{beneficiario || "—"}</p>
+                      <p className="text-xs text-[var(--color-on-surface-variant)]">
+                        {[nit ? `NIT ${nit}` : null, banco || null, cuenta || null].filter(Boolean).join(" · ") || "Sin datos de cuenta"}
+                      </p>
+                      {destino ? <p className="text-xs text-[var(--color-on-surface-variant)]">Destino: {destino}</p> : null}
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]">Total</p>
+                      <p className="text-xl font-extrabold tabular-nums">{formatBs(total)}</p>
+                    </div>
+                  </div>
+                  <ul className="mt-3 divide-y divide-[var(--color-border-soft)] text-sm">
+                    {itemsUsados.map((item, indice) => (
+                      <li key={indice} className="flex items-start justify-between gap-3 py-1.5">
+                        <span className="min-w-0 break-words">
+                          <span className="text-[var(--color-on-surface-variant)]">{referenciasResumen[indice]} · </span>
+                          {item.tipo === "DOCUMENTO" ? (item.descripcion.trim() || descripcionAutomatica(item.lineas)) : item.descripcion}
+                        </span>
+                        <span className="shrink-0 tabular-nums font-semibold">{formatBs(totalItem(item))}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs text-[var(--color-on-surface-variant)]">{montoEnLetras(total)}</p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                  <div>
+                    <label className={labelClassName}>Fecha</label>
+                    <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={inputClassName} required />
+                  </div>
+                  <div>
+                    <label className={labelClassName}>Nº de solicitud</label>
+                    <input type="number" min={1} value={numero} onChange={(e) => setNumero(e.target.value)} className={inputClassName} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelClassName}>Solicitado por</label>
+                    <input value={solicitadoPor} onChange={(e) => setSolicitadoPor(e.target.value)} className={inputClassName} />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClassName}>Informe de uso (opcional)</label>
+                    <textarea rows={2} value={informeUso} onChange={(e) => setInformeUso(e.target.value)} className={inputClassName} />
+                  </div>
+                  <div>
+                    <label className={labelClassName}>Observaciones (opcional)</label>
+                    <textarea rows={2} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} className={inputClassName} />
+                  </div>
+                </div>
+
+                <div className={tarjetaClase}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold">Nombres que salen en las firmas</h3>
+                    <button type="button" onClick={() => setEditarFirmas((v) => !v)} className="text-xs font-semibold text-[var(--color-primary)] underline-offset-2 hover:underline">
+                      {editarFirmas ? "Listo" : "Cambiar"}
+                    </button>
+                  </div>
+                  {!editarFirmas ? (
+                    <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">
+                      {TIPOS_FIRMA.map((tipo) => `${ETIQUETA_FIRMA[tipo]}: ${firmas[tipo].nombre || "—"}`).join(" · ")}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="mb-3 mt-1 text-xs text-[var(--color-on-surface-variant)]">Se imprimen en el formulario. La firma en sí se da desde el detalle de la solicitud.</p>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {TIPOS_FIRMA.map((tipo) => (
+                          <div key={tipo} className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className={labelClassName}>{ETIQUETA_FIRMA[tipo]}</label>
+                              <input
+                                value={firmas[tipo].nombre}
+                                onChange={(e) => setFirmas((actual) => ({ ...actual, [tipo]: { ...actual[tipo], nombre: e.target.value } }))}
+                                className={inputClassName}
+                                placeholder="Nombre"
+                              />
+                            </div>
+                            <div>
+                              <label className={labelClassName}>Cargo</label>
+                              <input
+                                value={firmas[tipo].cargo}
+                                onChange={(e) => setFirmas((actual) => ({ ...actual, [tipo]: { ...actual[tipo], cargo: e.target.value } }))}
+                                className={inputClassName}
+                                placeholder="Cargo"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
+                        <input type="checkbox" checked={guardarFirmantes} onChange={(e) => setGuardarFirmantes(e.target.checked)} />
+                        Usar estos nombres (y “Solicitado por”) como predeterminados para las próximas solicitudes
+                      </label>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} disabled={guardando} className="rounded-lg border border-[var(--color-outline-variant)] px-4 py-2 text-sm font-semibold">
-              Cancelar
-            </button>
-            <button type="button" onClick={abrirVistaPrevia} disabled={guardando} className="rounded-lg border border-[var(--color-primary)]/55 px-4 py-2 text-sm font-semibold text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/10">
-              Vista previa (PDF)
-            </button>
-            <button type="submit" disabled={guardando} className="rounded-lg bg-[var(--color-primary)] px-5 py-2 text-sm font-semibold text-[var(--color-on-primary)] disabled:opacity-60">
-              {guardando ? "Guardando..." : editando ? "Guardar cambios" : "Registrar solicitud"}
-            </button>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-soft)] px-6 py-3">
+            <div className="flex gap-2">
+              {paso > 1 ? (
+                <button type="button" onClick={() => irAlPaso(paso - 1)} disabled={guardando} className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-outline-variant)] px-4 py-2 text-sm font-semibold">
+                  <ChevronLeft size={16} /> Atrás
+                </button>
+              ) : (
+                <button type="button" onClick={pedirCerrar} disabled={guardando} className="rounded-lg border border-[var(--color-outline-variant)] px-4 py-2 text-sm font-semibold">
+                  Cancelar
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {!editando ? (
+                <button
+                  type="button"
+                  onClick={() => guardarComoBorrador(false)}
+                  disabled={guardando || !hayContenido}
+                  title="Guarda lo que llevas para seguir después, sin gastar número de solicitud"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-primary)]/55 px-4 py-2 text-sm font-semibold text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/10 disabled:opacity-50"
+                >
+                  <Save size={15} /> {guardarBorrador.isPending ? "Guardando…" : "Guardar borrador"}
+                </button>
+              ) : null}
+              {esUltimo ? (
+                <>
+                  <button type="button" onClick={abrirVistaPrevia} disabled={guardando} className="rounded-lg border border-[var(--color-primary)]/55 px-4 py-2 text-sm font-semibold text-[var(--color-primary)] transition hover:bg-[var(--color-primary)]/10">
+                    Vista previa (PDF)
+                  </button>
+                  <button type="submit" disabled={guardando} className="rounded-lg bg-[var(--color-primary)] px-5 py-2 text-sm font-semibold text-[var(--color-on-primary)] disabled:opacity-60">
+                    {crear.isPending || actualizar.isPending ? "Guardando..." : editando ? "Guardar cambios" : "Crear solicitud"}
+                  </button>
+                </>
+              ) : (
+                <button type="submit" disabled={guardando} className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-primary)] px-5 py-2 text-sm font-semibold text-[var(--color-on-primary)] disabled:opacity-60">
+                  Siguiente <ChevronRight size={16} />
+                </button>
+              )}
+            </div>
           </div>
         </form>
+
+        {confirmandoSalida ? (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 p-4" role="alertdialog" aria-modal="true">
+            <div className="w-full max-w-md space-y-4 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-high)] p-5 shadow-xl">
+              <div>
+                <h3 className="text-base font-bold">¿Guardar lo que llevas?</h3>
+                <p className="mt-1 text-sm text-[var(--color-on-surface-variant)]">Si sales sin guardar, se pierde lo escrito. Como borrador lo retomas después, sin gastar número de solicitud.</p>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setConfirmandoSalida(false)} className="rounded-lg border border-[var(--color-outline-variant)] px-4 py-2 text-sm font-semibold">
+                  Seguir editando
+                </button>
+                <button type="button" onClick={onClose} className="rounded-lg border border-[var(--color-error)]/60 px-4 py-2 text-sm font-semibold text-[var(--color-error)]">
+                  Salir sin guardar
+                </button>
+                <button type="button" onClick={() => guardarComoBorrador(true)} disabled={guardando} className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-on-primary)] disabled:opacity-60">
+                  {guardarBorrador.isPending ? "Guardando…" : "Guardar borrador y salir"}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
     <VistaPreviaFormularioModal solicitud={borradorVista} esBorrador onClose={() => setBorradorVista(null)} />

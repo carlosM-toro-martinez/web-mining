@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Download, Plus, Search, Wallet } from "lucide-react";
+import { Download, FileEdit, Plus, Search, Trash2, Wallet } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import { EMPRESAS, empresaDe } from "@/features/solicitudesPago/lib/empresas";
-import { useResumenSolicitudesQuery, useSolicitudesQuery } from "@/features/solicitudesPago/hooks/useSolicitudesPago";
+import { useBorradoresQuery, useEliminarBorradorMutation, useResumenSolicitudesQuery, useSolicitudesQuery } from "@/features/solicitudesPago/hooks/useSolicitudesPago";
 import { exportarSolicitudesExcel, exportarSolicitudesPdf } from "@/features/solicitudesPago/lib/exportFormulario";
 import { VistaPreviaPdfModal, fuenteFormularios, type FuenteVistaPrevia } from "@/features/solicitudesPago/ui/VistaPreviaFormularioModal";
 import { crearPdfPlanilla, exportarPlanillaExcel, exportarPlanillaPdf } from "@/features/solicitudesPago/lib/exportPlanilla";
 import { fechaCorta, firmaDe, formatBs, TIPOS_FIRMA } from "@/features/solicitudesPago/lib/etiquetas";
+import type { BorradorSolicitud } from "@/features/solicitudesPago/api/solicitudesPagoApi";
 import type { EstadoSolicitud, SolicitudPago } from "@/features/solicitudesPago/model/solicitudesPago.schema";
 import { InsigniaDocumento, InsigniaEntrega, InsigniaPago } from "@/features/solicitudesPago/ui/Insignias";
 import { SolicitudDetalleModal } from "@/features/solicitudesPago/ui/SolicitudDetalleModal";
@@ -54,7 +55,11 @@ export function SolicitudesPagoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [vista, setVista] = useState<FuenteVistaPrevia | null>(null);
-  const [formulario, setFormulario] = useState<{ abierto: boolean; solicitud: SolicitudPago | null }>({ abierto: false, solicitud: null });
+  const [formulario, setFormulario] = useState<{ abierto: boolean; solicitud: SolicitudPago | null; borrador: BorradorSolicitud | null }>({ abierto: false, solicitud: null, borrador: null });
+  const puedeCrear = can("pagos.solicitudes", "crear");
+  const borradores = useBorradoresQuery(empresa, puedeCrear);
+  const eliminarBorrador = useEliminarBorradorMutation();
+  const [borradorPorBorrar, setBorradorPorBorrar] = useState<string | null>(null);
 
   // El listado del mes se trae completo; los atajos y la búsqueda filtran en pantalla
   const lista = useSolicitudesQuery({ empresa, desde, hasta, sinPaginar: true }, rangoValido);
@@ -117,7 +122,7 @@ export function SolicitudesPagoPage() {
           {can("pagos.solicitudes", "crear") ? (
             <button
               type="button"
-              onClick={() => setFormulario({ abierto: true, solicitud: null })}
+              onClick={() => setFormulario({ abierto: true, solicitud: null, borrador: null })}
               className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-on-primary)] hover:opacity-90"
             >
               <Plus size={15} /> Nueva solicitud
@@ -143,6 +148,55 @@ export function SolicitudesPagoPage() {
           </button>
         ))}
       </div>
+
+      {puedeCrear && (borradores.data?.length ?? 0) > 0 ? (
+        <div className="space-y-2 rounded-xl border border-[var(--color-primary)]/40 bg-[var(--color-primary)]/5 p-4">
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <FileEdit size={16} className="text-[var(--color-primary)]" /> Borradores ({borradores.data!.length})
+          </h2>
+          <p className="text-xs text-[var(--color-on-surface-variant)]">Solicitudes que empezaste y no has creado. No gastan número ni reservan nada hasta que las crees.</p>
+          <ul className="divide-y divide-[var(--color-border-soft)]">
+            {borradores.data!.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold">{b.titulo || "Sin proveedor todavía"}</p>
+                  <p className="text-xs text-[var(--color-on-surface-variant)]">
+                    {b.creadoPor?.nombre ? `${b.creadoPor.nombre} · ` : ""}editado {new Date(b.actualizadoEn).toLocaleString("es-BO", { dateStyle: "short", timeStyle: "short" })}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  {borradorPorBorrar === b.id ? (
+                    <>
+                      <button type="button" className={botonSecundario} onClick={() => setBorradorPorBorrar(null)}>No</button>
+                      <button
+                        type="button"
+                        className="rounded-lg bg-[var(--color-error)] px-3 py-2 text-xs font-semibold text-white"
+                        disabled={eliminarBorrador.isPending}
+                        onClick={() => eliminarBorrador.mutate(b.id, { onSettled: () => setBorradorPorBorrar(null) })}
+                      >
+                        Sí, eliminar
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className={botonSecundario} onClick={() => setBorradorPorBorrar(b.id)} aria-label="Eliminar borrador">
+                        <Trash2 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-xs font-semibold text-[var(--color-on-primary)]"
+                        onClick={() => setFormulario({ abierto: true, solicitud: null, borrador: b })}
+                      >
+                        Continuar
+                      </button>
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
@@ -300,16 +354,17 @@ export function SolicitudesPagoPage() {
         onClose={() => setDetalleId(null)}
         onEditar={(solicitud) => {
           setDetalleId(null);
-          setFormulario({ abierto: true, solicitud });
+          setFormulario({ abierto: true, solicitud, borrador: null });
         }}
       />
       <SolicitudFormModal
         isOpen={formulario.abierto}
         empresa={empresa}
         solicitud={formulario.solicitud}
+        borrador={formulario.borrador}
         anio={anio}
         mes={mes}
-        onClose={() => setFormulario({ abierto: false, solicitud: null })}
+        onClose={() => setFormulario({ abierto: false, solicitud: null, borrador: null })}
       />
     </section>
   );

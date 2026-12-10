@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  eliminarBorrador,
+  getBorradores,
+  guardarBorrador,
   anularSolicitud,
   createSolicitud,
   eliminarSolicitud,
@@ -119,3 +122,20 @@ export const useFirmarSolicitudMutation = () =>
 
 export const useQuitarFirmaMutation = () =>
   useEscritura(({ id, tipo }: { id: string; tipo: string }) => quitarFirmaSolicitud(id, tipo));
+
+// Borradores de solicitud (se comparten entre quienes pueden crear solicitudes)
+export function useBorradoresQuery(empresa: string, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.solicitudesPago.all, "borradores", empresa],
+    queryFn: () => getBorradores(empresa),
+    enabled,
+    refetchOnMount: "always"
+  });
+}
+
+export const useGuardarBorradorMutation = () =>
+  useEscritura(({ id, empresa, titulo, datos }: { id: string; empresa: string; titulo: string | null; datos: Record<string, unknown> }) =>
+    guardarBorrador(id, { empresa, titulo, datos })
+  );
+
+export const useEliminarBorradorMutation = () => useEscritura((id: string) => eliminarBorrador(id));

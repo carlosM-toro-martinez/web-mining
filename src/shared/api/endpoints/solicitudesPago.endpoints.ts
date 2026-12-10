@@ -4,6 +4,8 @@ export const solicitudesPagoEndpoints = {
   resumen: "/api/solicitudes-pago/resumen",
   defaults: "/api/solicitudes-pago/defaults",
   beneficiarios: "/api/solicitudes-pago/beneficiarios",
+  borradores: "/api/solicitudes-pago/borradores",
+  borrador: (id: string) => `/api/solicitudes-pago/borradores/${id}`,
   factura: (id: string) => `/api/solicitudes-pago/${id}/factura`,
   entrega: (id: string) => `/api/solicitudes-pago/${id}/entrega`,
   pagar: (id: string) => `/api/solicitudes-pago/${id}/pagar`,

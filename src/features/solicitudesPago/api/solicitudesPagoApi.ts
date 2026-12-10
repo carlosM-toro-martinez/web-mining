@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { deleteRequest, getRequest, patchRequest, postRequest, putRequest } from "@/shared/api/core/request";
 import { apiEndpoints } from "@/shared/api/endpoints";
 import {
@@ -76,3 +77,23 @@ export const firmarSolicitud = (id: string, tipo: string) =>
 
 export const quitarFirmaSolicitud = (id: string, tipo: string) =>
   deleteRequest({ url: endpoints.firma(id, tipo), schema: solicitudResponseSchema });
+
+// ── Borradores: una solicitud a medio armar, sin número ni nada apartado ──
+export const borradorSchema = z.object({
+  id: z.string(),
+  empresa: z.string(),
+  titulo: z.string().nullable(),
+  datos: z.record(z.string(), z.unknown()),
+  creadoEn: z.string(),
+  actualizadoEn: z.string(),
+  creadoPor: z.object({ id: z.number(), nombre: z.string() })
+});
+export type BorradorSolicitud = z.infer<typeof borradorSchema>;
+
+export const getBorradores = (empresa: string) =>
+  getRequest({ url: endpoints.borradores, config: { params: { empresa } }, schema: z.object({ data: z.array(borradorSchema) }) }).then((r) => r.data);
+
+export const guardarBorrador = (id: string, payload: { empresa: string; titulo: string | null; datos: Record<string, unknown> }) =>
+  putRequest({ url: endpoints.borrador(id), body: payload, schema: z.object({ data: borradorSchema }) }).then((r) => r.data);
+
+export const eliminarBorrador = (id: string) => deleteRequest({ url: endpoints.borrador(id), schema: z.object({ data: z.object({ id: z.string() }) }) });
