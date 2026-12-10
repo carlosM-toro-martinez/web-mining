@@ -429,10 +429,17 @@ function precioPorColumnas(renglon: string, roles: Rol[], l: LineaCotizada): { p
   const cant = valor.cant ?? l.cantidad;
   if (valor.punit != null && valor.punit > 0) {
     const cuadra = valor.total != null && casi(valor.punit * cant, valor.total);
-    if (valor.total != null && !cuadra) {
+    const exacto = valor.total != null && Math.abs(valor.punit * cant - valor.total) <= 0.005;
+    if (valor.total != null && !exacto) {
       // Las fotos a veces pierden la coma decimal («3175» por «31,75»): se devuelve si así sí cuadra la cuenta
       for (const u of [valor.punit / 100, valor.punit / 10]) {
         if (Number.isInteger(valor.punit) && casi(u * cant, valor.total)) return { precio: u, seguro: false };
+      }
+      // Si el unitario no cuadra pero el total dividido entre la cantidad da un precio limpio (centavos exactos), se prefiere ese:
+      // en una foto es más fácil leer mal un unitario («46,00» → «100») que acertar un total limpio por casualidad
+      if (cant > 0) {
+        const u = valor.total / cant;
+        if (u > 0 && Math.abs(u * 100 - Math.round(u * 100)) < 1e-6) return { precio: Math.round(u * 100) / 100, seguro: false };
       }
     }
     return { precio: valor.punit, seguro: cuadra || (valor.cant != null && valor.total == null) };
@@ -512,6 +519,12 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
         if (i !== j && posibles[i]! !== l.cantidad && posibles[j]! !== l.cantidad && casi(posibles[i]! * l.cantidad, posibles[j]!)) {
           precio = posibles[i]!;
           confianza = puntaje >= 0.8 ? "alta" : "media";
+          // «62» × 2 casi cuadra con «125» por el margen de 1 %: si el total dividido da un precio limpio («62,50»), ese es el bueno
+          if (Math.abs(precio * l.cantidad - posibles[j]!) > 0.005) {
+            const u = posibles[j]! / l.cantidad;
+            if (Math.abs(u * 100 - Math.round(u * 100)) < 1e-6) precio = Math.round(u * 100) / 100;
+            confianza = "media";
+          }
           break;
         }
       }
