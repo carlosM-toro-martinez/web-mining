@@ -133,12 +133,13 @@ export function leerNumero(crudo: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function limpiar(texto: string): string {
+function limpiar(texto: string, quitarItem = true): string {
   return (
-    texto
-      // Número de ítem al inicio del renglón («1 Guantes…», «2) Casco…», «3 24 Par…»)
-      .replace(/^\s*\d{1,3}\s*[.)\-]?\s+(?=[A-Za-zÁ-ú])/, "")
-      .replace(/^\s*\d{1,3}\s+(?=\d+\s+[A-Za-zÁ-ú])/, "")
+    (quitarItem
+      ? // Número de ítem al inicio del renglón («1 Guantes…», «2) Casco…», «3 24 Par…»)
+        texto.replace(/^\s*\d{1,3}\s*[.)\-]?\s+(?=[A-Za-zÁ-ú])/, "").replace(/^\s*\d{1,3}\s+(?=\d+\s+[A-Za-zÁ-ú])/, "")
+      : texto
+    )
       // Medidas y calibres que son parte del nombre («2x12», «3/4"», «12 AWG», «500ml», «1.20 m», «1 TB»)
       .replace(/\b\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\b/gi, " ")
       .replace(/\b\d+(?:[.,]\d+)?\s*(?:awg|mm|cm|kg|gr|ml|lts?|pulg|kv|hp|amp|tb|gb|mts?|m|l|"|”)(?![a-z])/gi, " ")
@@ -151,10 +152,66 @@ function numerosDe(texto: string): number[] {
   return encontrados.map(leerNumero).filter((n): n is number => n != null);
 }
 
-/** Solo los que se escriben como dinero (con dos decimales: «38.00», «1,450.00») */
+/** Solo los que se escriben como dinero: con dos decimales («38.00», «1,450.00») o junto a «Bs» / «$» («Bs 38», «38 Bs») */
 function montosDe(texto: string): number[] {
-  const encontrados = limpiar(texto).match(/\d[\d.,]*[.,]\d{2}(?!\d)/g) ?? [];
-  return encontrados.map(leerNumero).filter((n): n is number => n != null);
+  const limpio = limpiar(texto);
+  const leer = (re: RegExp) =>
+    [...limpio.matchAll(re)].map((m) => leerNumero(m[1] ?? m[2] ?? "")).filter((n): n is number => n != null);
+  const montos = leer(/(?:bs\.?\s*)?(\d[\d.,]*[.,]\d{2}(?!\d))|(?:bs\.?|\$us?|usd|\$)\s*(\d[\d.,]*\d|\d)/gi);
+  // «38 Bs» solo vale si no hay otros montos claros (en «x10 Bs 25» el 10 no es dinero)
+  return montos.length > 0 ? montos : leer(/(\d[\d.,]*\d|\d)\s*bs\b/gi);
+}
+
+// ── Encabezados de la tabla («CANT. · DESCRIPCIÓN · P. UNIT. (Bs) · TOTAL») ─────
+type Rol = "item" | "cant" | "unidad" | "desc" | "punit" | "total";
+const NUMERICOS: Rol[] = ["item", "cant", "punit", "total"];
+
+function leerEncabezado(texto: string): Rol[] | null {
+  if (numerosDe(texto).length >= 3) return null; // es un renglón con datos, no un encabezado
+  let s = sinTildes(texto);
+  const definiciones: [Rol, RegExp][] = [
+    ["total", /\b(?:precio\s+total|p\.?\s*total|sub\s*total|total|importe|monto|valor\s+total)\b/g],
+    ["punit", /\b(?:p\.?\s*u\.?(?=\s|$)|p\.?\s*unit\w*\.?|precio(?:\s+unit\w*)?|unitario|costo(?:\s+unit\w*)?|c\/u)/g],
+    ["cant", /\bcant(?:idad|\.)?/g],
+    ["unidad", /\b(?:unid(?:ad)?\.?|und\.?|u\/m)(?=\s|$)/g],
+    ["desc", /\b(?:descripcion|detalle|producto|articulo|concepto|material)\b/g],
+    ["item", /(?:\bitem\b|\bnro\b|\bn[°º]|#|\bcod(?:igo)?\b)/g]
+  ];
+  const hallados: { i: number; rol: Rol }[] = [];
+  for (const [rol, re] of definiciones) {
+    for (const m of s.matchAll(re)) hallados.push({ i: m.index ?? 0, rol });
+    // Lo ya reconocido se tapa para que «precio total» no cuente también como «precio»
+    s = s.replace(re, (m) => " ".repeat(m.length));
+  }
+  hallados.sort((a, b) => a.i - b.i);
+  const roles: Rol[] = [];
+  for (const h of hallados) if (roles[roles.length - 1] !== h.rol) roles.push(h.rol);
+  const tienePrecio = roles.includes("punit") || roles.includes("total");
+  if (!tienePrecio || !(roles.includes("cant") || roles.includes("desc"))) return null;
+  return roles;
+}
+
+/** Con el encabezado a la vista, saca del renglón la cantidad, el precio unitario y el total por su columna */
+function precioPorColumnas(renglon: string, roles: Rol[], l: LineaCotizada): { precio: number; seguro: boolean } | null {
+  const nums = (limpiar(renglon, false).match(/\d[\d.,]*\d|\d/g) ?? []).map(leerNumero).filter((n): n is number => n != null);
+  const iDesc = roles.indexOf("desc");
+  const antes = (iDesc >= 0 ? roles.slice(0, iDesc) : roles).filter((r) => NUMERICOS.includes(r));
+  const despues = (iDesc >= 0 ? roles.slice(iDesc + 1) : []).filter((r) => NUMERICOS.includes(r));
+  const hacen = antes.length + despues.length;
+  // Si sobran números son del nombre del producto («cat 6», «24 puertos»): quedan en el medio
+  if (nums.length < hacen || (iDesc < 0 && nums.length !== hacen)) return null;
+  const valor: Partial<Record<Rol, number>> = {};
+  antes.forEach((r, k) => (valor[r] = nums[k]));
+  despues.forEach((r, k) => (valor[r] = nums[nums.length - despues.length + k]));
+  // Si la columna de cantidad no coincide con lo pedido, el encabezado no era de este renglón
+  if (valor.cant != null && !casi(valor.cant, l.cantidad)) return null;
+  const cant = valor.cant ?? l.cantidad;
+  if (valor.punit != null && valor.punit > 0) {
+    const cuadra = valor.total != null && casi(valor.punit * cant, valor.total);
+    return { precio: valor.punit, seguro: cuadra || (valor.cant != null && valor.total == null) };
+  }
+  if (valor.total != null && valor.total > 0 && cant > 0) return { precio: Math.round((valor.total / cant) * 10000) / 10000, seguro: false };
+  return null;
 }
 
 const casi = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02, Math.abs(b) * 0.01);
@@ -163,6 +220,13 @@ const casi = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02, Math.ab
 export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): PropuestaPrecio[] {
   const renglones = texto.map((t) => ({ t, p: new Set(palabras(t)) }));
   const usados = new Set<number>();
+  // Encabezado de tabla vigente para cada renglón (el último que apareció antes)
+  const encabezados: (Rol[] | null)[] = [];
+  let vigente: Rol[] | null = null;
+  for (const r of renglones) {
+    encabezados.push(vigente);
+    vigente = leerEncabezado(r.t) ?? vigente;
+  }
 
   return lineas.map((l) => {
     const buscadas = palabras(l.descripcion);
@@ -187,7 +251,7 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
     let leido = renglones[mejor]!.t;
     let nums = numerosDe(leido);
     const siguiente = renglones[mejor + 1];
-    if (nums.length < 2 && siguiente) {
+    if (nums.length < 2 && montosDe(leido).length === 0 && siguiente) {
       const juntos = numerosDe(`${leido} ${siguiente.t}`);
       if (juntos.length > nums.length) {
         nums = juntos;
@@ -198,6 +262,14 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
     const posibles = nums.filter((n) => n > 0);
     let precio: number | null = null;
     let confianza: Confianza = "baja";
+
+    // Primera opción: las columnas que dice el encabezado de la tabla (Cant., P. Unit., Total…)
+    const roles = encabezados[mejor];
+    const porColumna = roles ? precioPorColumnas(leido, roles, l) : null;
+    if (porColumna) {
+      precio = porColumna.precio;
+      confianza = porColumna.seguro && puntaje >= 0.7 ? "alta" : "media";
+    }
 
     // Mejor señal: un número × la cantidad = otro número del renglón (unitario × cantidad = total)
     for (let i = 0; i < posibles.length && precio == null; i += 1) {
