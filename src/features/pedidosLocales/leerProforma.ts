@@ -208,6 +208,12 @@ function precioPorColumnas(renglon: string, roles: Rol[], l: LineaCotizada): { p
   const cant = valor.cant ?? l.cantidad;
   if (valor.punit != null && valor.punit > 0) {
     const cuadra = valor.total != null && casi(valor.punit * cant, valor.total);
+    if (valor.total != null && !cuadra) {
+      // Las fotos a veces pierden la coma decimal («3175» por «31,75»): se devuelve si así sí cuadra la cuenta
+      for (const u of [valor.punit / 100, valor.punit / 10]) {
+        if (Number.isInteger(valor.punit) && casi(u * cant, valor.total)) return { precio: u, seguro: false };
+      }
+    }
     return { precio: valor.punit, seguro: cuadra || (valor.cant != null && valor.total == null) };
   }
   if (valor.total != null && valor.total > 0 && cant > 0) return { precio: Math.round((valor.total / cant) * 10000) / 10000, seguro: false };
