@@ -4,6 +4,11 @@
 
 export type LineaCotizada = { id: string; descripcion: string; unidad: string; cantidad: number };
 
+import { coincidencia, ficha } from "@/features/pedidosLocales/coincidenciaNombres";
+
+/** Desde qué parecido de nombre se propone un precio (0 a 1) */
+const MINIMO_COINCIDENCIA = 0.6;
+
 export type Confianza = "alta" | "media" | "baja" | "ninguna";
 
 export type PropuestaPrecio = {
@@ -12,6 +17,8 @@ export type PropuestaPrecio = {
   confianza: Confianza;
   /** Renglón de la proforma del que salió, para que la persona lo compare */
   textoLeido: string | null;
+  /** Qué tanto se parece el nombre del producto al renglón leído (0 a 1) */
+  coincidencia: number;
 };
 
 type Progreso = (texto: string) => void;
@@ -74,7 +81,218 @@ async function leerPdf(archivo: File, avisar: Progreso): Promise<string[]> {
 }
 
 async function leerImagen(archivo: File, avisar: Progreso): Promise<string[]> {
-  return ocr(archivo, avisar);
+  avisar("Enderezando la foto…");
+  let fuente: File | HTMLCanvasElement = archivo;
+  try {
+    fuente = await prepararFoto(archivo);
+  } catch {
+    // Si el navegador no puede preparar la imagen, se lee tal cual
+  }
+  return ocr(fuente, avisar);
+}
+
+/** Agranda la foto si es chica, la pasa a grises y la endereza si la hoja quedó torcida (hasta ±8°) */
+async function prepararFoto(archivo: File): Promise<HTMLCanvasElement> {
+  const bmp = await createImageBitmap(archivo);
+  const escala = Math.min(3, Math.max(1, 2000 / bmp.width));
+  const ancho = Math.round(bmp.width * escala);
+  const alto = Math.round(bmp.height * escala);
+  const base = document.createElement("canvas");
+  base.width = ancho;
+  base.height = alto;
+  const ctx = base.getContext("2d", { willReadFrequently: true })!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, ancho, alto);
+  ctx.filter = "grayscale(1)";
+  ctx.drawImage(bmp, 0, 0, ancho, alto);
+  ctx.filter = "none";
+
+  // El ángulo se mide en una copia en blanco y negro; la foto en grises es la que se gira (así no se pierden puntos ni comas)
+  const copia = document.createElement("canvas");
+  copia.width = ancho;
+  copia.height = alto;
+  const cctx = copia.getContext("2d", { willReadFrequently: true })!;
+  cctx.drawImage(base, 0, 0);
+  blancoYNegro(cctx, ancho, alto);
+  const angulo = estimarInclinacion(copia);
+  if (Math.abs(angulo) < 0.8) {
+    blancoYNegro(ctx, ancho, alto);
+    return quitarLineas(base);
+  }
+  const rad = (-angulo * Math.PI) / 180;
+  const w = Math.abs(ancho * Math.cos(rad)) + Math.abs(alto * Math.sin(rad));
+  const h = Math.abs(ancho * Math.sin(rad)) + Math.abs(alto * Math.cos(rad));
+  const recto = document.createElement("canvas");
+  recto.width = Math.round(w);
+  recto.height = Math.round(h);
+  const c2 = recto.getContext("2d")!;
+  c2.fillStyle = "#fff";
+  c2.fillRect(0, 0, recto.width, recto.height);
+  c2.translate(recto.width / 2, recto.height / 2);
+  c2.rotate(rad);
+  c2.drawImage(base, -ancho / 2, -alto / 2);
+  blancoYNegro(c2, recto.width, recto.height);
+  return quitarLineas(recto);
+}
+
+/** Deja solo tinta negra sobre fondo blanco comparando cada punto con su vecindario: quita sombras y fondos oscuros */
+function blancoYNegro(ctx: CanvasRenderingContext2D, ancho: number, alto: number) {
+  const img = ctx.getImageData(0, 0, ancho, alto);
+  const d = img.data;
+  const w1 = ancho + 1;
+  const integral = new Float64Array(w1 * (alto + 1));
+  for (let y = 1; y <= alto; y += 1) {
+    let fila = 0;
+    for (let x = 1; x <= ancho; x += 1) {
+      fila += d[((y - 1) * ancho + (x - 1)) * 4]!;
+      integral[y * w1 + x] = integral[(y - 1) * w1 + x]! + fila;
+    }
+  }
+  const r = Math.max(12, Math.round(ancho / 40));
+  const oscuro = new Uint8Array(ancho * alto);
+  for (let y = 0; y < alto; y += 1) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(alto, y + r + 1);
+    for (let x = 0; x < ancho; x += 1) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(ancho, x + r + 1);
+      const media = (integral[y1 * w1 + x1]! - integral[y0 * w1 + x1]! - integral[y1 * w1 + x0]! + integral[y0 * w1 + x0]!) / ((x1 - x0) * (y1 - y0));
+      const i = (y * ancho + x) * 4;
+      oscuro[y * ancho + x] = d[i]! < media * 0.93 ? 1 : 0;
+      // Fondo parejo y claro; la tinta conserva sus grises (así no se pierden puntos ni comas diminutos)
+      const v = Math.min(255, (d[i]! / Math.max(1, media)) * 240);
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+    }
+  }
+  const manchas = quitarManchas(oscuro, ancho, alto);
+  if (manchas) for (let k = 0; k < manchas.length; k += 1) if (manchas[k]) { d[k * 4] = 255; d[k * 4 + 1] = 255; d[k * 4 + 2] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** Borra las rayas largas de las tablas (rectas, horizontales y verticales) para que no se peguen a las letras */
+function quitarLineas(lienzo: HTMLCanvasElement): HTMLCanvasElement {
+  const ancho = lienzo.width;
+  const alto = lienzo.height;
+  const ctx = lienzo.getContext("2d", { willReadFrequently: true })!;
+  const img = ctx.getImageData(0, 0, ancho, alto);
+  const d = img.data;
+  const oscuro = (i: number) => d[i * 4]! < 170;
+  const largo = Math.max(40, Math.round(ancho / 28));
+  const marcar = new Uint8Array(ancho * alto);
+  for (let y = 0; y < alto; y += 1) {
+    let x = 0;
+    while (x < ancho) {
+      if (!oscuro(y * ancho + x)) { x += 1; continue; }
+      let x2 = x;
+      while (x2 < ancho && oscuro(y * ancho + x2)) x2 += 1;
+      if (x2 - x >= largo) for (let k = x; k < x2; k += 1) marcar[y * ancho + k] = 1;
+      x = x2;
+    }
+  }
+  for (let x = 0; x < ancho; x += 1) {
+    let y = 0;
+    while (y < alto) {
+      if (!oscuro(y * ancho + x)) { y += 1; continue; }
+      let y2 = y;
+      while (y2 < alto && oscuro(y2 * ancho + x)) y2 += 1;
+      if (y2 - y >= largo) for (let k = y; k < y2; k += 1) marcar[k * ancho + x] = 1;
+      y = y2;
+    }
+  }
+  // Se borra la raya y un punto a cada lado (su borde difuminado); el resto de la imagen queda como estaba
+  for (let y = 0; y < alto; y += 1) {
+    for (let x = 0; x < ancho; x += 1) {
+      const i = y * ancho + x;
+      const raya = marcar[i] || (x > 0 && marcar[i - 1]) || (x < ancho - 1 && marcar[i + 1]) || (y > 0 && marcar[i - ancho]) || (y < alto - 1 && marcar[i + ancho]);
+      if (raya && d[i * 4]! < 235) {
+        d[i * 4] = 255;
+        d[i * 4 + 1] = 255;
+        d[i * 4 + 2] = 255;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return lienzo;
+}
+
+/** Borra lo negro muy grueso (bordes de la hoja, sombras que quedaron): el texto y las líneas de tabla son finos */
+function quitarManchas(oscuro: Uint8Array, ancho: number, alto: number): Uint8Array | null {
+  const w1 = ancho + 1;
+  const suma = (a: Uint32Array, x0: number, y0: number, x1: number, y1: number) => a[y1 * w1 + x1]! - a[y0 * w1 + x1]! - a[y1 * w1 + x0]! + a[y0 * w1 + x0]!;
+  const negro = new Uint32Array(w1 * (alto + 1));
+  for (let y = 1; y <= alto; y += 1) {
+    let fila = 0;
+    for (let x = 1; x <= ancho; x += 1) {
+      if (oscuro[(y - 1) * ancho + (x - 1)]) fila += 1;
+      negro[y * w1 + x] = negro[(y - 1) * w1 + x]! + fila;
+    }
+  }
+  const g = 7; // un punto es «grueso» si todo su alrededor de 15×15 es negro
+  const grueso = new Uint32Array(w1 * (alto + 1));
+  let hay = false;
+  for (let y = 1; y <= alto; y += 1) {
+    let fila = 0;
+    for (let x = 1; x <= ancho; x += 1) {
+      const px = x - 1;
+      const py = y - 1;
+      if (px >= g && py >= g && px + g < ancho && py + g < alto && suma(negro, px - g, py - g, px + g + 1, py + g + 1) === (2 * g + 1) ** 2) {
+        fila += 1;
+        hay = true;
+      }
+      grueso[y * w1 + x] = grueso[(y - 1) * w1 + x]! + fila;
+    }
+  }
+  if (!hay) return null;
+  const mancha = new Uint8Array(ancho * alto);
+  const r = 2 * g;
+  for (let y = 0; y < alto; y += 1) {
+    for (let x = 0; x < ancho; x += 1) {
+      if (!oscuro[y * ancho + x]) continue;
+      if (suma(grueso, Math.max(0, x - r), Math.max(0, y - r), Math.min(ancho, x + r + 1), Math.min(alto, y + r + 1)) > 0) mancha[y * ancho + x] = 1;
+    }
+  }
+  return mancha;
+}
+
+/** Ángulo (grados) en que el texto queda en renglones más definidos: el de mayor contraste entre filas */
+function estimarInclinacion(lienzo: HTMLCanvasElement): number {
+  const ancho = 500;
+  const alto = Math.max(1, Math.round((lienzo.height * ancho) / lienzo.width));
+  const chico = document.createElement("canvas");
+  chico.width = ancho;
+  chico.height = alto;
+  const c = chico.getContext("2d", { willReadFrequently: true })!;
+  c.drawImage(lienzo, 0, 0, ancho, alto);
+  const px = c.getImageData(0, 0, ancho, alto).data;
+  const umbral = 160;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let y = 0; y < alto; y += 1) for (let x = 0; x < ancho; x += 1) if (px[(y * ancho + x) * 4]! < umbral) { xs.push(x); ys.push(y); }
+  if (xs.length < 200) return 0;
+  const puntaje = (grados: number) => {
+    const a = (grados * Math.PI) / 180;
+    const seno = Math.sin(a);
+    const coseno = Math.cos(a);
+    const cubos = new Float64Array(alto + ancho + 2);
+    for (let i = 0; i < xs.length; i += 1) cubos[Math.round(ys[i]! * coseno - xs[i]! * seno + ancho)] += 1;
+    let s = 0;
+    for (let i = 1; i < cubos.length; i += 1) s += (cubos[i]! - cubos[i - 1]!) ** 2;
+    return s;
+  };
+  let mejor = 0;
+  let mejorPuntaje = -1;
+  for (let g = -8; g <= 8.001; g += 0.5) {
+    const p = puntaje(g);
+    if (p > mejorPuntaje) { mejorPuntaje = p; mejor = g; }
+  }
+  const centro = mejor;
+  for (let g = centro - 0.5; g <= centro + 0.501; g += 0.1) {
+    const p = puntaje(g);
+    if (p > mejorPuntaje) { mejorPuntaje = p; mejor = g; }
+  }
+  return mejor;
 }
 
 async function ocr(fuente: File | HTMLCanvasElement, avisar: Progreso): Promise<string[]> {
@@ -95,7 +313,8 @@ async function ocr(fuente: File | HTMLCanvasElement, avisar: Progreso): Promise<
         for (const l of p.lines)
           for (const w of l.words) {
             const t = w.text.trim();
-            if (t) palabras.push({ t, x: w.bbox.x0, y: (w.bbox.y0 + w.bbox.y1) / 2, alto: w.bbox.y1 - w.bbox.y0 });
+            // Restos de rayas de la tabla («——», «|») no son texto
+            if (t && /[A-Za-z0-9ÁÉÍÓÚáéíóúÑñ]/.test(t)) palabras.push({ t, x: w.bbox.x0, y: (w.bbox.y0 + w.bbox.y1) / 2, alto: w.bbox.y1 - w.bbox.y0 });
           }
     if (palabras.length === 0) return [];
     const altos = palabras.map((w) => w.alto).sort((a, b) => a - b);
@@ -116,14 +335,6 @@ async function ocr(fuente: File | HTMLCanvasElement, avisar: Progreso): Promise<
 
 // ── Entender números y renglones ────────────────────────────────────────────
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-function palabras(s: string): string[] {
-  return sinTildes(s)
-    .replace(/[^a-z0-9ñ]+/g, " ")
-    .split(" ")
-    .filter((p) => p.length >= 3 || /\d/.test(p))
-    .map((p) => (p.length > 4 && p.endsWith("s") ? p.slice(0, -1) : p));
-}
 
 /** Pasa «1.234,50», «1,234.50», «12.5» o «12,5» a número */
 export function leerNumero(crudo: string): number | null {
@@ -234,8 +445,7 @@ const casi = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02, Math.ab
 
 // ── Proponer el precio de cada línea ────────────────────────────────────────
 export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): PropuestaPrecio[] {
-  const renglones = texto.map((t) => ({ t, p: new Set(palabras(t)) }));
-  const usados = new Set<number>();
+  const renglones = texto.map((t) => ({ t, f: ficha(t) }));
   // Encabezado de tabla vigente para cada renglón (el último que apareció antes)
   const encabezados: (Rol[] | null)[] = [];
   let vigente: Rol[] | null = null;
@@ -244,24 +454,33 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
     vigente = leerEncabezado(r.t) ?? vigente;
   }
 
-  return lineas.map((l) => {
-    const buscadas = palabras(l.descripcion);
-    if (buscadas.length === 0) return { lineaId: l.id, precioUnit: null, confianza: "ninguna" as Confianza, textoLeido: null };
-
-    let mejor = -1;
-    let puntaje = 0;
-    renglones.forEach((r, i) => {
-      if (usados.has(i)) return;
-      const coinciden = buscadas.filter((b) => r.p.has(b)).length;
-      // A igualdad de palabras gana el renglón que trae números (un título o encabezado no trae precios)
-      const s = coinciden / buscadas.length + (coinciden > 0 && numerosDe(r.t).length >= 2 ? 0.05 : 0);
-      if (s > puntaje) {
-        puntaje = s;
-        mejor = i;
-      }
+  // Qué tanto se parece cada producto a cada renglón; se asignan de mayor a menor parecido,
+  // para que dos productos parecidos (barreno de 0.80 m y de 1.60 m) no se queden con el mismo renglón
+  const fichas = lineas.map((l) => ficha(l.descripcion));
+  const candidatos: { li: number; ri: number; s: number }[] = [];
+  lineas.forEach((_, li) => {
+    renglones.forEach((r, ri) => {
+      const base = coincidencia(fichas[li]!, r.f);
+      if (base < MINIMO_COINCIDENCIA) return;
+      // A igualdad de nombre gana el renglón que trae números (un título o encabezado no trae precios)
+      const s = base + (numerosDe(r.t).length >= 2 ? 0.02 : 0);
+      candidatos.push({ li, ri, s });
     });
-    if (mejor < 0 || puntaje < 0.5) return { lineaId: l.id, precioUnit: null, confianza: "ninguna" as Confianza, textoLeido: null };
-    usados.add(mejor);
+  });
+  candidatos.sort((a, b) => b.s - a.s);
+  const asignado = new Map<number, { ri: number; s: number }>();
+  const usados = new Set<number>();
+  for (const c of candidatos) {
+    if (asignado.has(c.li) || usados.has(c.ri)) continue;
+    asignado.set(c.li, { ri: c.ri, s: c.s });
+    usados.add(c.ri);
+  }
+
+  return lineas.map((l, li) => {
+    const elegido = asignado.get(li);
+    if (!elegido) return { lineaId: l.id, precioUnit: null, confianza: "ninguna" as Confianza, textoLeido: null, coincidencia: 0 };
+    const mejor = elegido.ri;
+    const puntaje = Math.min(1, elegido.s);
 
     // La descripción a veces ocupa dos renglones y los números van en el segundo
     let leido = renglones[mejor]!.t;
@@ -333,8 +552,10 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
         confianza = "baja";
       }
     }
-    if (precio == null) return { lineaId: l.id, precioUnit: null, confianza: "ninguna" as Confianza, textoLeido: leido };
-    if (puntaje < 0.7 && confianza === "alta") confianza = "media";
-    return { lineaId: l.id, precioUnit: Math.round(precio * 10000) / 10000, confianza, textoLeido: leido };
+    if (precio == null) return { lineaId: l.id, precioUnit: null, confianza: "ninguna" as Confianza, textoLeido: leido, coincidencia: puntaje };
+    // Un nombre poco parecido nunca da confianza alta aunque el precio se vea claro
+    if (puntaje < 0.85 && confianza === "alta") confianza = "media";
+    if (puntaje < 0.72) confianza = "baja";
+    return { lineaId: l.id, precioUnit: Math.round(precio * 10000) / 10000, confianza, textoLeido: leido, coincidencia: puntaje };
   });
 }

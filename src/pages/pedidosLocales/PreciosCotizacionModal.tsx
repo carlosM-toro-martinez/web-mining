@@ -8,7 +8,7 @@ import { mensajeDeError } from "@/shared/api/core/apiError";
 import { Modal } from "@/shared/ui/Modal";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
-type Fila = { lineaId: string; precio: string; confianza: Confianza | null; leido: string | null };
+type Fila = { lineaId: string; precio: string; confianza: Confianza | null; leido: string | null; coincidencia: number | null };
 
 const dinero = (n: number) => n.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const aNumero = (t: string) => (t.trim() === "" ? null : leerNumero(t));
@@ -24,7 +24,7 @@ export function PreciosCotizacionModal({ cotizacion, onClose, onGuardado }: { co
   const { showError, showSuccess } = useToast();
   const entrada = useRef<HTMLInputElement>(null);
   const [filas, setFilas] = useState<Fila[]>(
-    cotizacion.lineas.map((l) => ({ lineaId: l.id, precio: l.precioUnit != null ? String(l.precioUnit) : "", confianza: null, leido: null }))
+    cotizacion.lineas.map((l) => ({ lineaId: l.id, precio: l.precioUnit != null ? String(l.precioUnit) : "", confianza: null, leido: null, coincidencia: null }))
   );
   const [leyendo, setLeyendo] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -36,14 +36,15 @@ export function PreciosCotizacionModal({ cotizacion, onClose, onGuardado }: { co
     setArchivo(file.name);
     try {
       const texto = await leerTextoDeArchivo(file, setLeyendo);
+      console.debug("Proforma leída (renglones):", texto);
       const propuestas = proponerPrecios(texto, cotizacion.lineas);
       const porLinea = new Map(propuestas.map((p) => [p.lineaId, p]));
       setFilas((actuales) =>
         actuales.map((f) => {
           const p = porLinea.get(f.lineaId);
           if (!p) return f;
-          if (p.precioUnit == null) return { ...f, confianza: "ninguna", leido: p.textoLeido };
-          return { lineaId: f.lineaId, precio: String(p.precioUnit), confianza: p.confianza, leido: p.textoLeido };
+          if (p.precioUnit == null) return { ...f, confianza: "ninguna", leido: p.textoLeido, coincidencia: p.coincidencia || null };
+          return { lineaId: f.lineaId, precio: String(p.precioUnit), confianza: p.confianza, leido: p.textoLeido, coincidencia: p.coincidencia };
         })
       );
       const hallados = propuestas.filter((p) => p.precioUnit != null).length;
@@ -126,6 +127,7 @@ export function PreciosCotizacionModal({ cotizacion, onClose, onGuardado }: { co
                       {f.confianza ? (
                         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
                           <span className={`rounded-full px-2 py-0.5 font-semibold ${ETIQUETA[f.confianza].clase}`}>{ETIQUETA[f.confianza].texto}</span>
+                          {f.coincidencia != null && f.coincidencia > 0 ? <span className="font-semibold" title="Qué tanto se parece el nombre pedido al de la proforma">Nombre {Math.round(f.coincidencia * 100)}%</span> : null}
                           {f.leido ? <span className="break-words text-[var(--color-on-surface-variant)]">«{f.leido}»</span> : null}
                         </p>
                       ) : null}
