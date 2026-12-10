@@ -1,5 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Crown, Plus, Search, Trash2, UsersRound } from "lucide-react";
+import { Crown, KeyRound, Plus, Search, Trash2, UsersRound } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { useUpdateUserMutation } from "@/features/auth/hooks/useUsersManagement";
 import { normalizeApiError } from "@/shared/api/core/apiError";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Modal } from "@/shared/ui/Modal";
@@ -25,6 +28,8 @@ export function TareasAreasPage() {
   const actualizar = useActualizarAreaMutation();
   const eliminar = useEliminarAreaMutation();
   const miembros = useDefinirMiembrosMutation();
+  const { isAdmin } = useAuth();
+  const [accesoDe, setAccesoDe] = useState<{ id: number; nombre: string; email: string } | null>(null);
 
   const [nuevaNombre, setNuevaNombre] = useState("");
   const [editandoMiembros, setEditandoMiembros] = useState<Area | null>(null);
@@ -124,6 +129,28 @@ export function TareasAreasPage() {
                 </select>
               </label>
 
+              {a.jefe ? (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--color-surface-container-high)] px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{a.jefe.email ?? "—"}</p>
+                    {a.jefe.email?.endsWith("@marte.local") ? (
+                      <p className="font-semibold text-[var(--color-warning)]">Correo provisional: falta ponerle el suyo</p>
+                    ) : (
+                      <p className="text-[var(--color-on-surface-variant)]">Correo con el que entra al sistema</p>
+                    )}
+                  </div>
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => setAccesoDe({ id: a.jefe!.id, nombre: a.jefe!.nombre, email: a.jefe!.email ?? "" })}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-primary)]/50 px-3 py-1.5 font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10"
+                    >
+                      <KeyRound size={13} /> Correo y contraseña
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="mt-4 flex flex-wrap gap-1.5">
                 {a.miembros.length === 0 ? (
                   <span className="text-xs text-[var(--color-on-surface-variant)]">Sin trabajadores todavía.</span>
@@ -212,6 +239,7 @@ export function TareasAreasPage() {
       >
         ¿Eliminar el área <strong>{aBorrar?.nombre}</strong>? Solo se puede si no tiene trabajadores; las tareas ya registradas se conservan.
       </ConfirmDialog>
+      {accesoDe ? <AccesoJefeModal usuario={accesoDe} onClose={() => setAccesoDe(null)} /> : null}
     </section>
   );
 }
@@ -284,6 +312,69 @@ function MiembrosModal({
           </button>
         </div>
       </div>
+    </Modal>
+  );
+}
+
+
+function AccesoJefeModal({ usuario, onClose }: { usuario: { id: number; nombre: string; email: string }; onClose: () => void }) {
+  const { showError, showSuccess } = useToast();
+  const qc = useQueryClient();
+  const actualizar = useUpdateUserMutation();
+  const [email, setEmail] = useState(usuario.email.endsWith("@marte.local") ? "" : usuario.email);
+  const [password, setPassword] = useState("");
+  const [ver, setVer] = useState(false);
+
+  const emailOk = /^\S+@\S+\.\S+$/.test(email.trim());
+  const cambiaEmail = email.trim() !== "" && email.trim() !== usuario.email;
+  const cambiaPass = password !== "";
+  const passOk = !cambiaPass || password.length >= 6;
+  const puede = emailOk && passOk && (cambiaEmail || cambiaPass) && !actualizar.isPending;
+
+  function guardar(e: FormEvent) {
+    e.preventDefault();
+    if (!puede) return;
+    actualizar.mutate(
+      { id: usuario.id, payload: { ...(cambiaEmail ? { email: email.trim() } : {}), ...(cambiaPass ? { password } : {}) } },
+      {
+        onSuccess: () => {
+          void qc.invalidateQueries({ queryKey: ["tareas"] });
+          showSuccess(`Acceso de ${usuario.nombre} actualizado.`);
+          onClose();
+        },
+        onError: (err) => showError(normalizeApiError(err).message || "No se pudo guardar.")
+      }
+    );
+  }
+
+  return (
+    <Modal titulo={`Acceso de ${usuario.nombre}`} descripcion="Con este correo y contraseña entrará al sistema. Si ya tenía sesión abierta, se le cerrará." onClose={onClose} anchoClassName="max-w-md">
+      <form onSubmit={guardar} className="mt-4 space-y-4">
+        <label className="block text-sm">
+          <span className="mb-1 block font-semibold">Correo</span>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="correo@ejemplo.com" autoComplete="off" className={inputTarea} />
+          <span className="mt-1 block text-xs text-[var(--color-on-surface-variant)]">Hoy: {usuario.email}</span>
+        </label>
+        <label className="block text-sm">
+          <span className="mb-1 block font-semibold">Contraseña nueva</span>
+          <div className="flex gap-2">
+            <input type={ver ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 6 caracteres" autoComplete="new-password" className={inputTarea} />
+            <button type="button" onClick={() => setVer((v) => !v)} className="rounded-lg border border-[var(--color-border-soft)] px-3 text-xs font-semibold">
+              {ver ? "Ocultar" : "Ver"}
+            </button>
+          </div>
+          {cambiaPass && !passOk ? <span className="mt-1 block text-xs text-[var(--color-error)]">Debe tener al menos 6 caracteres.</span> : null}
+          <span className="mt-1 block text-xs text-[var(--color-on-surface-variant)]">Déjala vacía si solo quieres cambiar el correo.</span>
+        </label>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-lg border border-[var(--color-border-soft)] px-4 py-2 text-sm font-semibold hover:bg-[var(--color-surface-container-highest)]">
+            Cancelar
+          </button>
+          <button type="submit" disabled={!puede} className="rounded-lg bg-[var(--color-primary)] px-5 py-2 text-sm font-bold text-[var(--color-on-primary)] hover:opacity-90 disabled:opacity-50">
+            {actualizar.isPending ? "Guardando..." : "Guardar"}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

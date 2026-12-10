@@ -87,6 +87,7 @@ export const updateUserPayloadSchema = z
   .object({
     nombre: z.string().min(1).optional(),
     email: z.string().email().optional(),
+    password: z.string().min(6).optional(),
     role: roleSchema.optional(),
     activo: z.boolean().optional()
   })

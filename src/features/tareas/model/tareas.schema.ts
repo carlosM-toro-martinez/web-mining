@@ -173,7 +173,7 @@ export const areaSchema = z.object({
   id: z.number(),
   nombre: z.string(),
   activo: z.boolean(),
-  jefe: z.object({ id: z.number(), nombre: z.string() }).nullable(),
+  jefe: z.object({ id: z.number(), nombre: z.string(), email: z.string().optional() }).nullable(),
   miembros: z.array(z.object({ id: z.number(), nombre: z.string(), role: z.string() }))
 });
 export type Area = z.infer<typeof areaSchema>;
