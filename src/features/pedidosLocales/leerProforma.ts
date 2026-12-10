@@ -26,8 +26,9 @@ export async function leerTextoDeArchivo(archivo: File, avisar: Progreso): Promi
 async function leerPdf(archivo: File, avisar: Progreso): Promise<string[]> {
   avisar("Abriendo el PDF…");
   const pdfjs = await import("pdfjs-dist");
-  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  // El worker sale empaquetado como .js (el servidor no entrega bien los .mjs)
+  const Worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?worker")).default;
+  if (!pdfjs.GlobalWorkerOptions.workerPort) pdfjs.GlobalWorkerOptions.workerPort = new Worker();
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
   const lineas: string[] = [];
   let sinTexto = 0;
@@ -132,15 +133,27 @@ export function leerNumero(crudo: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function limpiar(texto: string): string {
+  return (
+    texto
+      // Número de ítem al inicio del renglón («1 Guantes…», «2) Casco…», «3 24 Par…»)
+      .replace(/^\s*\d{1,3}\s*[.)\-]?\s+(?=[A-Za-zÁ-ú])/, "")
+      .replace(/^\s*\d{1,3}\s+(?=\d+\s+[A-Za-zÁ-ú])/, "")
+      // Medidas y calibres que son parte del nombre («2x12», «3/4"», «12 AWG», «500ml», «1.20 m», «1 TB»)
+      .replace(/\b\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\b/gi, " ")
+      .replace(/\b\d+(?:[.,]\d+)?\s*(?:awg|mm|cm|kg|gr|ml|lts?|pulg|kv|hp|amp|tb|gb|mts?|m|l|"|”)(?![a-z])/gi, " ")
+      .replace(/\d+\/\d+/g, " ")
+  );
+}
+
 function numerosDe(texto: string): number[] {
-  const limpio = texto
-    // Número de ítem al inicio del renglón («1 Guantes…», «2) Casco…»)
-    .replace(/^\s*\d{1,3}\s*[.)\-]?\s+(?=[A-Za-zÁ-ú])/, "")
-    // Medidas y calibres que son parte del nombre («2x12», «3/4"», «12 AWG», «500ml»)
-    .replace(/\b\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\b/gi, " ")
-    .replace(/\b\d+(?:[.,]\d+)?\s*(?:awg|mm|cm|kg|gr|ml|lt|pulg|kv|hp|amp|"|”)(?![a-z])/gi, " ")
-    .replace(/\d+\/\d+/g, " ");
-  const encontrados = limpio.match(/\d[\d.,]*\d|\d/g) ?? [];
+  const encontrados = limpiar(texto).match(/\d[\d.,]*\d|\d/g) ?? [];
+  return encontrados.map(leerNumero).filter((n): n is number => n != null);
+}
+
+/** Solo los que se escriben como dinero (con dos decimales: «38.00», «1,450.00») */
+function montosDe(texto: string): number[] {
+  const encontrados = limpiar(texto).match(/\d[\d.,]*[.,]\d{2}(?!\d)/g) ?? [];
   return encontrados.map(leerNumero).filter((n): n is number => n != null);
 }
 
@@ -211,7 +224,18 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
       }
     }
     if (precio == null) {
-      // Sin comprobación matemática: se descarta la cantidad y se toma el penúltimo número (… precio unitario, total)
+      // Sin comprobación matemática: si hay números escritos como dinero («38.00»), el precio es uno de ellos
+      const dinero = montosDe(leido).filter((n) => n > 0);
+      if (dinero.length >= 2) {
+        precio = dinero[dinero.length - 2]!;
+        confianza = "media";
+      } else if (dinero.length === 1) {
+        precio = dinero[0]!;
+        confianza = "media";
+      }
+    }
+    if (precio == null) {
+      // Sin números de dinero: se descarta la cantidad y se toma el penúltimo número (… precio unitario, total)
       const sinCantidad = posibles.filter((n, k) => !(casi(n, l.cantidad) && posibles.indexOf(n) === k));
       if (sinCantidad.length >= 2) {
         precio = sinCantidad[sinCantidad.length - 2]!;
