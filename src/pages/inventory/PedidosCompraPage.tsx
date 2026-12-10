@@ -22,6 +22,13 @@ import {
 } from "@/features/compras/lib/compraResumen";
 import type { Compra, ComprasQueryParams } from "@/features/compras/model/compras.schema";
 import { BarraAvance, DocumentoBadge, LlegadaBadge } from "@/features/compras/ui/CompraBadges";
+import {
+  AlertaPedidosIncompletos,
+  PedidosPorProveedor,
+  SelectorModoLista,
+  TarjetaPedido,
+  type ModoLista
+} from "@/features/compras/ui/VistaPedidos";
 import { AnulacionesComprasPanel } from "@/features/compras/ui/AnulacionesComprasPanel";
 import { DocumentoCompraForm } from "@/features/compras/ui/DocumentoCompraForm";
 import { LineaTiempoCompra } from "@/features/compras/ui/LineaTiempoCompra";
@@ -366,6 +373,7 @@ export function PedidosCompraPage() {
   const [fechaInicio, setFechaInicio] = useState(periodoInicial.inicio);
   const [fechaFin, setFechaFin] = useState(periodoInicial.fin);
   const [page, setPage] = useState(1);
+  const [modo, setModo] = useState<ModoLista>("lista");
   const busquedaRetrasada = useValorRetrasado(busqueda.trim());
 
   const proveedoresQuery = useProveedoresQuery({ page: 1, limit: 500, search: undefined });
@@ -389,8 +397,8 @@ export function PedidosCompraPage() {
   };
 
   const comprasQuery = useComprasQuery({
-    page,
-    limit: 10,
+    page: modo === "proveedor" ? 1 : page,
+    limit: modo === "proveedor" ? 100 : 10,
     estado: estado || undefined,
     documento: documento || undefined,
     ...filtrosComunes
@@ -405,6 +413,14 @@ export function PedidosCompraPage() {
     if (id) next.set("pedido", id);
     else next.delete("pedido");
     setSearchParams(next, { replace: true });
+    if (id) {
+      setPestana("seguimiento");
+      window.setTimeout(() => {
+        if (window.matchMedia("(max-width: 1279px)").matches) {
+          document.getElementById("detalle-pedido")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 80);
+    }
   }
 
   function alternarEstado(valor: FiltroEstado) {
@@ -435,7 +451,7 @@ export function PedidosCompraPage() {
 
   return (
     <section className="space-y-6 text-[var(--color-on-surface)]">
-      <header className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-6">
+      <header className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-4 sm:p-6">
         <div className="mb-4">
           <SubrouteBackButton />
         </div>
@@ -445,10 +461,10 @@ export function PedidosCompraPage() {
               <ClipboardList size={18} />
             </div>
             <div>
-              <h1 className="font-headline text-3xl font-extrabold">Pedidos de compra</h1>
+              <h1 className="font-headline text-2xl font-extrabold sm:text-3xl">Pedidos de compra</h1>
               <p className="mt-2 max-w-2xl text-sm text-[var(--color-on-surface-variant)]">
                 Crea los pedidos a proveedores y sigue cada uno: si ya llegó, qué falta y si tiene factura o recibo.
-                Lo que llega a almacén se confirma en Recepción.
+                Lo que llega a almacén se anota en Recepción.
               </p>
             </div>
           </div>
@@ -463,7 +479,7 @@ export function PedidosCompraPage() {
           ) : null}
         </div>
 
-        <nav className="mt-6 flex flex-wrap gap-1 border-b border-[var(--color-border-soft)]" aria-label="Secciones">
+        <nav className="mt-6 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-[var(--color-border-soft)]" aria-label="Secciones">
           {pestanas
             .filter((item) => item.visible)
             .map((item) => (
@@ -483,6 +499,8 @@ export function PedidosCompraPage() {
             ))}
         </nav>
       </header>
+
+      <AlertaPedidosIncompletos onSeleccionar={seleccionar} seleccionadoId={selectedId} />
 
       <SolicitudesPorLlegar />
 
@@ -581,7 +599,16 @@ export function PedidosCompraPage() {
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,1fr)]">
             <article className="min-w-0 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-5">
-              <h2 className="mb-4 text-lg font-bold">Pedidos</h2>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold">Pedidos</h2>
+                <SelectorModoLista
+                  modo={modo}
+                  onChange={(nuevo) => {
+                    setModo(nuevo);
+                    setPage(1);
+                  }}
+                />
+              </div>
 
               <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="relative sm:col-span-2">
@@ -646,7 +673,24 @@ export function PedidosCompraPage() {
                 ) : null}
               </div>
 
-              <div className="overflow-x-auto">
+              {modo === "proveedor" && compras.length > 0 ? (
+                <PedidosPorProveedor compras={compras} seleccionadoId={selectedId} onSeleccionar={seleccionar} />
+              ) : (
+                <ul className="space-y-2 md:hidden">
+                  {compras.map((compra) => (
+                    <li key={compra.id}>
+                      <TarjetaPedido compra={compra} activa={compra.id === selectedId} onSeleccionar={seleccionar} />
+                    </li>
+                  ))}
+                  {!comprasQuery.isLoading && compras.length === 0 ? (
+                    <li className="px-3 py-6 text-center text-sm text-[var(--color-on-surface-variant)]">
+                      No se encontraron pedidos con estos filtros.
+                    </li>
+                  ) : null}
+                </ul>
+              )}
+
+              <div className={`overflow-x-auto ${modo === "proveedor" && compras.length > 0 ? "hidden" : "hidden md:block"}`}>
                 <table className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-[var(--color-border-soft)]">
@@ -722,7 +766,7 @@ export function PedidosCompraPage() {
                 </table>
               </div>
 
-              <div className="mt-3 flex items-center justify-between">
+              <div className={`mt-3 flex items-center justify-between ${modo === "proveedor" ? "hidden" : ""}`}>
                 <span className="text-xs text-[var(--color-on-surface-variant)]">
                   {meta ? `Página ${meta.page} de ${meta.totalPages} · ${meta.total} pedidos` : "-"}
                 </span>
@@ -749,7 +793,7 @@ export function PedidosCompraPage() {
               </div>
             </article>
 
-            <article className="min-w-0 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-5 xl:sticky xl:top-4 xl:self-start">
+            <article id="detalle-pedido" className="min-w-0 scroll-mt-4 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-4 sm:p-5 xl:sticky xl:top-4 xl:self-start">
               <h2 className="mb-4 text-lg font-bold">Detalle del pedido</h2>
               {selectedId ? (
                 <DetallePedido

@@ -38,6 +38,11 @@ export function useTiempoReal(activo: boolean) {
       void qc.invalidateQueries({ queryKey: ["pedidosLocales"], predicate: (q) => q.queryKey[1] !== "catalogo" && q.queryKey[1] !== "contexto" });
     });
 
+    // Un pedido llegó incompleto: se refresca el aviso fijo de Pedidos y Recepción
+    socket.on("compra:incompleta", () => {
+      void qc.invalidateQueries({ queryKey: ["compras"] });
+    });
+
     return () => {
       window.clearTimeout(reintento);
       socket.removeAllListeners();

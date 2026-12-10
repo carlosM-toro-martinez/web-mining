@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { campanitaSilenciada, silenciarCampanita, sonarCampanita } from "@/shared/lib/campanita";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
-import { Bell, BellOff, BellRing, CheckCheck, Volume2, VolumeX, ClipboardCheck, CornerUpLeft, MessageSquare, Send, ListTodo } from "lucide-react";
+import { Bell, BellOff, BellRing, CheckCheck, Volume2, VolumeX, ClipboardCheck, CornerUpLeft, MessageSquare, Send, ListTodo, PackageX } from "lucide-react";
 import {
   useLeerNotificacionMutation,
   useLeerTodasNotificacionesMutation,
@@ -14,7 +14,8 @@ const ICONOS: Record<string, { icono: typeof Bell; color: string }> = {
   PARTE_REVISADO: { icono: ClipboardCheck, color: "var(--color-success)" },
   PARTE_ENTREGADO: { icono: Send, color: "var(--color-primary)" },
   PARTE_MENSAJE: { icono: MessageSquare, color: "var(--color-primary)" },
-  TAREA_ASIGNADA: { icono: ListTodo, color: "var(--color-tertiary)" }
+  TAREA_ASIGNADA: { icono: ListTodo, color: "var(--color-tertiary)" },
+  COMPRA_INCOMPLETA: { icono: PackageX, color: "var(--color-warning)" }
 };
 
 function hace(iso: string) {

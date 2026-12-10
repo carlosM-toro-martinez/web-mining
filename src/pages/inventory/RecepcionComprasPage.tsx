@@ -26,6 +26,13 @@ import type { Compra } from "@/features/compras/model/compras.schema";
 import { AnulacionesComprasPanel } from "@/features/compras/ui/AnulacionesComprasPanel";
 import { BarraAvance, DocumentoBadge, LlegadaBadge } from "@/features/compras/ui/CompraBadges";
 import { LineaTiempoCompra } from "@/features/compras/ui/LineaTiempoCompra";
+import {
+  AlertaPedidosIncompletos,
+  PedidosPorProveedor,
+  SelectorModoLista,
+  TarjetaPedido,
+  type ModoLista
+} from "@/features/compras/ui/VistaPedidos";
 import { useProveedoresQuery } from "@/features/proveedores/hooks/useProveedores";
 import {
   useInventoryOfflinePendingCount,
@@ -61,18 +68,6 @@ function rangoDias(periodo: "30" | "90" | "todo") {
   return { fechaInicio: iso(desde), fechaFin: iso(hasta) };
 }
 
-type FormulaIva = "normal" | "gas" | "sin";
-
-const FORMULAS_IVA: Array<{ valor: FormulaIva; etiqueta: string }> = [
-  { valor: "normal", etiqueta: "IVA 13% normal (× 0.87)" },
-  { valor: "gas", etiqueta: "Gas especial IVA (× 0.909)" },
-  { valor: "sin", etiqueta: "Sin IVA (× 1)" }
-];
-
-function formulaDeCompra(compra: Pick<Compra, "tieneIva" | "esGasEspecial">): FormulaIva {
-  if (compra.tieneIva === false) return "sin";
-  return compra.esGasEspecial ? "gas" : "normal";
-}
 
 function ConfirmarRecepcion({
   compraId,
@@ -93,8 +88,6 @@ function ConfirmarRecepcion({
   // la cantidad se escribe a partir del conteo real, no se acepta por defecto.
   const [llego, setLlego] = useState<Record<string, string>>({});
   const [confirmando, setConfirmando] = useState(false);
-  // Fórmula de IVA: la confirma quien recibe. Parte con la que dejó el pedido.
-  const [iva, setIva] = useState<FormulaIva>("normal");
   const [mostrarAnular, setMostrarAnular] = useState(false);
   const [motivo, setMotivo] = useState("");
 
@@ -104,10 +97,6 @@ function ConfirmarRecepcion({
     setMostrarAnular(false);
     setMotivo("");
   }, [compraId]);
-
-  useEffect(() => {
-    if (compra) setIva(formulaDeCompra(compra));
-  }, [compra?.id, compra?.tieneIva, compra?.esGasEspecial]);
 
   const calculo = useMemo(() => {
     if (!compra) return null;
@@ -141,7 +130,6 @@ function ConfirmarRecepcion({
   const cerrada = pedido.estado === "COMPLETADO" || pedido.estado === "ANULADA";
   const dias = diasDesde(fechaDeCompra(pedido));
   const yaRecibio = tieneRecepcion(pedido);
-  const formulaActual = formulaDeCompra(pedido);
   const puedeConfirmar = canRecibir && !cerrada && calculo.itemsConLlegada > 0 && !calculo.hayError && !recibirMutation.isPending;
 
   function cargarTodoPendiente() {
@@ -160,18 +148,10 @@ function ConfirmarRecepcion({
       const cantidad = Number(llego[item.id] ?? 0);
       cantidades[item.id] = Number.isNaN(cantidad) ? 0 : cantidad;
     }
-    // La fórmula solo se envía si quien recibe la cambió (y mientras no haya llegado nada)
-    const cambioIva = !yaRecibio && iva !== formulaActual;
     recibirMutation.mutate(
       {
         id: pedido.id,
-        payload: {
-          cantidadesRecibidas: cantidades,
-          ...(cambioIva ? { tieneIva: iva !== "sin", esGasEspecial: iva === "sin" ? null : iva === "gas" } : {})
-        },
-        stockAdjustments: pedido.items
-          .map((item) => ({ productoId: item.productoId, deltaCantidad: cantidades[item.id] ?? 0 }))
-          .filter((item) => item.deltaCantidad > 0)
+        payload: { cantidadesRecibidas: cantidades }
       },
       {
         onSuccess: (response) => {
@@ -330,36 +310,6 @@ function ConfirmarRecepcion({
             })}
           </ul>
 
-          <fieldset className="space-y-2 rounded-lg border border-[var(--color-border-soft)] p-3">
-            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]">
-              Fórmula de IVA
-            </legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {FORMULAS_IVA.map((formula) => (
-                <label key={formula.valor} className="flex cursor-pointer items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name={`iva-${pedido.id}`}
-                    checked={iva === formula.valor}
-                    onChange={() => {
-                      setIva(formula.valor);
-                      setConfirmando(false);
-                    }}
-                    disabled={!canRecibir || yaRecibio}
-                  />
-                  <span>{formula.etiqueta}</span>
-                </label>
-              ))}
-            </div>
-            <p className="text-[11px] text-[var(--color-on-surface-variant)]">
-              {yaRecibio
-                ? "Ya llegó una parte de este pedido: la fórmula quedó fijada y no se puede cambiar."
-                : pedido.tieneIva !== false && pedido.esGasEspecial == null
-                  ? "Este pedido usa la regla automática por producto (gasolina y diésel). Si eliges una opción, queda fijada."
-                  : "Confirma cómo se factura lo que llegó. Define el valor del ingreso al stock."}
-            </p>
-          </fieldset>
-
           <div className="space-y-3 rounded-lg bg-[var(--color-surface-container-high)] p-4">
             {calculo.itemsConLlegada === 0 ? (
               <p className="text-sm text-[var(--color-on-surface-variant)]">Aún no escribiste ninguna cantidad.</p>
@@ -386,7 +336,7 @@ function ConfirmarRecepcion({
             ) : (
               <div className="space-y-2 rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3">
                 <p className="text-sm font-semibold text-[var(--color-warning)]">
-                  ¿Confirmas? Estas cantidades entran al stock del almacén ahora.
+                  ¿Confirmas? Se guarda lo que llegó, quién lo recibió y cuándo.
                 </p>
                 <div className="flex gap-2">
                   <button
@@ -434,8 +384,8 @@ function ConfirmarRecepcion({
             <div className="space-y-3">
               <p className="text-xs font-bold text-[var(--color-error)]">Anular compra recibida — acción irreversible</p>
               <p className="text-xs text-[var(--color-on-surface-variant)]">
-                Úsalo cuando la recepción se registró con un error (por ejemplo de tipeo). Se descuenta del stock todo lo que
-                se recibió de esta compra, con sus contra-asientos, y la compra queda anulada. Para un pedido que no llegó,
+                Úsalo cuando la recepción se registró con un error (por ejemplo de tipeo). La compra queda anulada (si había
+                movido stock, se revierte con contra-asientos). Para un pedido que no llegó,
                 la anulación se hace en Pedidos de compra.
               </p>
               <textarea
@@ -508,6 +458,7 @@ export function RecepcionComprasPage() {
   const [proveedorId, setProveedorId] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [page, setPage] = useState(1);
+  const [modo, setModo] = useState<ModoLista>("lista");
   const busquedaRetrasada = useValorRetrasado(busqueda.trim());
 
   const proveedoresQuery = useProveedoresQuery({ page: 1, limit: 500, search: undefined });
@@ -525,8 +476,8 @@ export function RecepcionComprasPage() {
 
   const comprasQuery = useComprasQuery(
     {
-      page,
-      limit: 10,
+      page: modo === "proveedor" ? 1 : page,
+      limit: modo === "proveedor" ? 100 : 10,
       ...(vista === "recibidas"
         ? { estado: "COMPLETADO", ...rangoDias(periodo) }
         : { pendientes: true }),
@@ -545,7 +496,16 @@ export function RecepcionComprasPage() {
     const next = new URLSearchParams(searchParams);
     if (id) next.set("pedido", id);
     else next.delete("pedido");
+    // Si el aviso de incompletos apunta a un pedido, hay que verlo en la vista "Por recibir"
+    if (id && (vista === "solicitudes" || vista === "anulaciones")) next.delete("vista");
     setSearchParams(next, { replace: true });
+    if (id) {
+      window.setTimeout(() => {
+        if (window.matchMedia("(max-width: 1279px)").matches) {
+          document.getElementById("detalle-recepcion")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 80);
+    }
   }
 
   function cambiarVista(nueva: Vista) {
@@ -557,7 +517,7 @@ export function RecepcionComprasPage() {
 
   return (
     <section className="space-y-6 text-[var(--color-on-surface)]">
-      <header className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-6">
+      <header className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-4 sm:p-6">
         <div className="mb-4">
           <SubrouteBackButton />
         </div>
@@ -567,10 +527,10 @@ export function RecepcionComprasPage() {
               <PackageCheck size={18} />
             </div>
             <div>
-              <h1 className="font-headline text-3xl font-extrabold">Recepción de compras</h1>
+              <h1 className="font-headline text-2xl font-extrabold sm:text-3xl">Recepción de compras</h1>
               <p className="mt-2 max-w-2xl text-sm text-[var(--color-on-surface-variant)]">
-                Confirma con las cantidades reales lo que llegó de cada pedido. Al confirmar, lo recibido entra al stock
-                del almacén. Si llega solo una parte, el pedido queda parcial y el resto sigue por recibir.
+                Anota lo que realmente llegó de cada pedido. Por ahora solo queda registrado (no mueve el stock). Si llega
+                solo una parte, el pedido queda incompleto y se avisa de inmediato.
               </p>
             </div>
           </div>
@@ -611,7 +571,7 @@ export function RecepcionComprasPage() {
           </div>
         </dl>
 
-        <nav className="mt-6 flex flex-wrap gap-1 border-b border-[var(--color-border-soft)]" aria-label="Vistas de recepción">
+        <nav className="mt-6 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-[var(--color-border-soft)]" aria-label="Vistas de recepción">
           {[
             { clave: "por_recibir" as const, etiqueta: "Por recibir", visible: true },
             { clave: "solicitudes" as const, etiqueta: porSolicitud ? `De solicitudes de pago (${porSolicitud})` : "De solicitudes de pago", visible: true },
@@ -637,6 +597,8 @@ export function RecepcionComprasPage() {
         </nav>
       </header>
 
+      <AlertaPedidosIncompletos onSeleccionar={seleccionar} seleccionadoId={selectedId} />
+
       {vista === "solicitudes" ? (
         <RecepcionSolicitudesPanel canRecibir={canRecibir} canDeshacer={canAnular} />
       ) : vista === "anulaciones" ? (
@@ -651,8 +613,17 @@ export function RecepcionComprasPage() {
       ) : (
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-        <article className="min-w-0 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-5">
-          <h2 className="mb-1 text-lg font-bold">{vista === "recibidas" ? "Compras ya recibidas" : "Pedidos por recibir"}</h2>
+        <article className="min-w-0 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-4 sm:p-5">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">{vista === "recibidas" ? "Compras ya recibidas" : "Pedidos por recibir"}</h2>
+            <SelectorModoLista
+              modo={modo}
+              onChange={(nuevo) => {
+                setModo(nuevo);
+                setPage(1);
+              }}
+            />
+          </div>
           <p className="mb-4 text-xs text-[var(--color-on-surface-variant)]">
             {vista === "recibidas"
               ? "Compras que ya llegaron completas. Si una se registró con un error, puedes anularla desde su detalle."
@@ -700,7 +671,10 @@ export function RecepcionComprasPage() {
             ) : null}
           </div>
 
-          <ul className="space-y-2">
+          {modo === "proveedor" && compras.length > 0 ? (
+            <PedidosPorProveedor compras={compras} seleccionadoId={selectedId} onSeleccionar={seleccionar} />
+          ) : null}
+          <ul className={`space-y-2 ${modo === "proveedor" && compras.length > 0 ? "hidden" : ""}`}>
             {comprasQuery.isLoading ? (
               <li className="px-3 py-6 text-center text-sm text-[var(--color-on-surface-variant)]">Cargando pedidos...</li>
             ) : null}
@@ -760,7 +734,7 @@ export function RecepcionComprasPage() {
             })}
           </ul>
 
-          <div className="mt-3 flex items-center justify-between">
+          <div className={`mt-3 flex items-center justify-between ${modo === "proveedor" ? "hidden" : ""}`}>
             <span className="text-xs text-[var(--color-on-surface-variant)]">
               {meta ? `Página ${meta.page} de ${meta.totalPages} · ${meta.total} pedidos` : "-"}
             </span>
@@ -787,8 +761,8 @@ export function RecepcionComprasPage() {
           </div>
         </article>
 
-        <article className="min-w-0 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-5 xl:sticky xl:top-4 xl:self-start">
-          <h2 className="mb-4 text-lg font-bold">{vista === "recibidas" ? "Detalle de la recepción" : "Confirmar recepción"}</h2>
+        <article id="detalle-recepcion" className="min-w-0 scroll-mt-4 rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-4 sm:p-5 xl:sticky xl:top-4 xl:self-start">
+          <h2 className="mb-4 text-lg font-bold">{vista === "recibidas" ? "Detalle de la recepción" : "Registrar lo que llegó"}</h2>
           {selectedId ? (
             <ConfirmarRecepcion compraId={selectedId} canRecibir={canRecibir} canAnular={canAnular} />
           ) : (
