@@ -26,10 +26,20 @@ export async function leerTextoDeArchivo(archivo: File, avisar: Progreso): Promi
 async function leerPdf(archivo: File, avisar: Progreso): Promise<string[]> {
   avisar("Abriendo el PDF…");
   const pdfjs = await import("pdfjs-dist");
-  // El worker sale empaquetado como .js (el servidor no entrega bien los .mjs)
-  const Worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?worker")).default;
-  if (!pdfjs.GlobalWorkerOptions.workerPort) pdfjs.GlobalWorkerOptions.workerPort = new Worker();
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await archivo.arrayBuffer()) }).promise;
+  const bytes = new Uint8Array(await archivo.arrayBuffer());
+  let pdf;
+  try {
+    // El worker sale empaquetado como .js (el servidor no entrega bien los .mjs)
+    const Worker = (await import("pdfjs-dist/build/pdf.worker.min.mjs?worker")).default;
+    if (!pdfjs.GlobalWorkerOptions.workerPort) pdfjs.GlobalWorkerOptions.workerPort = new Worker();
+    pdf = await pdfjs.getDocument({ data: bytes.slice() }).promise;
+  } catch (primero) {
+    // Plan B: leer el PDF en la misma página, sin worker aparte (más lento, pero funciona en cualquier servidor)
+    console.warn("PDF con worker falló, se reintenta sin él:", primero);
+    pdfjs.GlobalWorkerOptions.workerPort = null;
+    await import(/* @vite-ignore */ "pdfjs-dist/build/pdf.worker.min.mjs" as string);
+    pdf = await pdfjs.getDocument({ data: bytes.slice() }).promise;
+  }
   const lineas: string[] = [];
   let sinTexto = 0;
   for (let n = 1; n <= Math.min(pdf.numPages, 10); n += 1) {

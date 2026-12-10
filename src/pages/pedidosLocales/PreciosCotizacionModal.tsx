@@ -52,7 +52,8 @@ export function PreciosCotizacionModal({ cotizacion, onClose, onGuardado }: { co
       else showSuccess(`Se encontraron ${hallados} de ${cotizacion.lineas.length}. Revisa los precios antes de guardar.`);
     } catch (error) {
       console.error("Lectura de proforma:", error);
-      showError(mensajeDeError(error, "No se pudo leer el archivo."));
+      const detalle = error instanceof Error && error.message ? ` (${error.message.slice(0, 120)})` : "";
+      showError(`No se pudo leer el archivo${detalle}. Pon los precios a mano o prueba con otro archivo.`);
     } finally {
       setLeyendo(null);
     }
