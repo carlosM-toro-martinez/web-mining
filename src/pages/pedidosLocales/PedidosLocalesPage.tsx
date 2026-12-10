@@ -66,7 +66,13 @@ export function PedidosLocalesPage() {
 
   const puedePedir = (c?.areas.length ?? 0) > 0;
   const pedidos = lista.data ?? [];
-  const filtrosActivos = Boolean(areaId || desde || hasta);
+  const filtrosActivos = Boolean(desde || hasta);
+
+  // Áreas para filtrar a la vista: en «Por aprobar» solo las que tienen algo esperando (con su cantidad)
+  const pendientesPorArea = new Map<number, number>();
+  for (const p of porAprobar.data ?? []) pendientesPorArea.set(p.area.id, (pendientesPorArea.get(p.area.id) ?? 0) + 1);
+  const areasFiltro = (c?.areas ?? []).filter((a) => vista !== "por_aprobar" || pendientesPorArea.has(a.id) || a.id === areaId);
+  const mostrarAreas = vista !== "mios" && (c?.areas.length ?? 0) > 1;
 
   return (
     <section className="mx-auto max-w-3xl space-y-5">
@@ -126,13 +132,41 @@ export function PedidosLocalesPage() {
               <button
                 key={v.clave}
                 type="button"
-                onClick={() => setParams({ vista: v.clave }, { replace: true })}
+                onClick={() => {
+                  setAreaId(undefined);
+                  setParams({ vista: v.clave }, { replace: true });
+                }}
                 className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
                   activa ? "bg-[var(--color-primary)] text-[var(--color-on-primary)]" : "bg-[var(--color-surface-container)] hover:bg-[var(--color-surface-container-high)]"
                 }`}
               >
                 {v.etiqueta}
                 {n > 0 ? <span className="rounded-full bg-[var(--color-warning)] px-2 text-xs text-black">{n}</span> : null}
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
+
+      {/* Filtro por área: a la vista, para revisar de a un área */}
+      {mostrarAreas ? (
+        <nav aria-label="Filtrar por área" className="-mt-2 flex gap-2 overflow-x-auto pb-1">
+          {[{ id: undefined as number | undefined, nombre: "Todas las áreas" }, ...areasFiltro].map((a) => {
+            const activa = areaId === a.id;
+            const n = a.id != null && vista === "por_aprobar" ? pendientesPorArea.get(a.id) : undefined;
+            return (
+              <button
+                key={a.id ?? "todas"}
+                type="button"
+                onClick={() => setAreaId(a.id)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
+                  activa
+                    ? "border-[var(--color-primary)] bg-[color-mix(in_srgb,var(--color-primary)_14%,transparent)] text-[var(--color-primary)]"
+                    : "border-[var(--color-outline-variant)] hover:bg-[var(--color-surface-container-high)]"
+                }`}
+              >
+                {a.nombre}
+                {n ? <span className="rounded-full bg-[var(--color-warning)] px-1.5 text-xs text-black">{n}</span> : null}
               </button>
             );
           })}
@@ -202,23 +236,6 @@ export function PedidosLocalesPage() {
         </div>
         {verFiltros ? (
           <div className="flex flex-wrap items-end gap-3 rounded-xl bg-[var(--color-surface-container-low)] p-3 text-sm">
-            {c?.puedeVerTodo && vista !== "mios" ? (
-              <label className="space-y-1">
-                <span className="block text-xs text-[var(--color-on-surface-variant)]">Área</span>
-                <select
-                  value={areaId ?? ""}
-                  onChange={(e) => setAreaId(e.target.value ? Number(e.target.value) : undefined)}
-                  className="rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-2 py-1.5"
-                >
-                  <option value="">Todas</option>
-                  {(c?.areas ?? []).map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
             <label className="space-y-1">
               <span className="block text-xs text-[var(--color-on-surface-variant)]">Desde</span>
               <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-2 py-1" />
@@ -228,7 +245,7 @@ export function PedidosLocalesPage() {
               <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="rounded-lg border border-[var(--color-outline-variant)] bg-[var(--color-surface-container)] px-2 py-1" />
             </label>
             {filtrosActivos ? (
-              <button type="button" onClick={() => { setAreaId(undefined); setDesde(""); setHasta(""); }} className="font-semibold text-[var(--color-primary)]">
+              <button type="button" onClick={() => { setDesde(""); setHasta(""); }} className="font-semibold text-[var(--color-primary)]">
                 Quitar filtros
               </button>
             ) : null}

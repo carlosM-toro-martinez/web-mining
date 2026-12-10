@@ -421,16 +421,20 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     setCotizacion((actual) => (actual.includes(codigo) ? actual : actual ? `${actual}, ${codigo}` : codigo));
     const documento: ItemForm = {
       ...documentoVacio(),
-      lineas: lineas.map(({ cot: l, d }) => ({
-        pedidoLineaId: d.id,
-        descripcion: d.descripcion,
-        unidad: d.unidad,
-        pedidoNumero: d.pedido.numero,
-        area: d.pedido.area.nombre,
-        solicitante: d.pedido.solicitante.nombre,
-        cantidad: String(Math.min(l.cantidad, d.libre)),
-        monto: ""
-      }))
+      lineas: lineas.map(({ cot: l, d }) => {
+        const cantidad = Math.min(l.cantidad, d.libre);
+        return {
+          pedidoLineaId: d.id,
+          descripcion: d.descripcion,
+          unidad: d.unidad,
+          pedidoNumero: d.pedido.numero,
+          area: d.pedido.area.nombre,
+          solicitante: d.pedido.solicitante.nombre,
+          cantidad: String(cantidad),
+          // Si ya se cargó la proforma del proveedor, el monto viene calculado
+          monto: l.precioUnit != null ? String(Math.round(l.precioUnit * cantidad * 100) / 100) : ""
+        };
+      })
     };
     setItems((actuales) => {
       const vacia = actuales.length === 1 && actuales[0]!.tipo === "LIBRE" && !actuales[0]!.descripcion.trim() && !actuales[0]!.precioUnit;

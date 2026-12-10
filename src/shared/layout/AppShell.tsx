@@ -48,7 +48,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
-import { useInventoryOfflinePendingCount } from "@/features/inventory-offline/hooks/useInventoryOffline";
 import { useContextoPedidos } from "@/features/pedidosLocales/hooks";
 import { useColaPedidos } from "@/features/pedidosLocales/offline";
 import { useTheme } from "@/shared/theme/ThemeProvider";
@@ -66,11 +65,12 @@ export function AppShell() {
   const { user, isAdmin, canManageUsers, logout } = useAuth();
   const { can, canAny } = usePermisos();
   const { mode, toggleMode } = useTheme();
-  const offlinePendingQuery = useInventoryOfflinePendingCount();
   // Pedidos locales: lo ven los jefes de área y quien tenga permisos del módulo
   const pedidosContexto = useContextoPedidos();
   const pedidosSinEnviar = useColaPedidos(user?.id ?? null).length;
-  const barraConexion = useBarraConexionVisible();
+  // El aviso de internet solo importa donde se piden cosas sin conexión: pedidos locales
+  const enPedidosLocales = location.pathname.startsWith("/pedidos-locales");
+  const barraConexion = useBarraConexionVisible() && location.pathname === "/pedidos-locales/nuevo";
   useTiempoReal(Boolean(user));
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -784,20 +784,10 @@ export function AppShell() {
         </div>
 
         <div className="app-shell__header-actions flex items-center gap-2 lg:gap-4">
-          {isAdmin ? (
-            <button
-              type="button"
-              onClick={() => navigate("/inventario/offline-monitor")}
-              className="rounded-lg border border-[var(--color-outline-variant)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--color-on-surface-variant)] transition hover:border-[var(--color-primary)] hover:text-[var(--color-on-surface)]"
-              title="Abrir monitoreo offline"
-            >
-              Offline queue: {offlinePendingQuery.data ?? 0}
-            </button>
-          ) : null}
           <button className="p-2 text-[var(--color-on-surface-variant)] transition-colors hover:text-[var(--color-primary)]">
             <RefreshCw size={18} />
           </button>
-          <EstadoConexion />
+          {enPedidosLocales ? <EstadoConexion /> : null}
           <NotificacionesBell />
           <div className="mx-1 hidden h-6 w-px bg-[var(--color-border-soft)] sm:block" />
           <button

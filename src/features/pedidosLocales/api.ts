@@ -139,7 +139,7 @@ export const cotizacionSchema = z.object({
   aprobada: z.boolean().default(false),
   aprobadaEn: z.string().nullable().default(null),
   aprobadaPor: personaSchema.nullable().default(null),
-  lineas: z.array(z.object({ id: z.string(), orden: z.number(), descripcion: z.string(), unidad: z.string(), cantidad: z.number(), pedidoLineaId: z.string().nullable() }))
+  lineas: z.array(z.object({ id: z.string(), orden: z.number(), descripcion: z.string(), unidad: z.string(), cantidad: z.number(), precioUnit: z.number().nullable().default(null), pedidoLineaId: z.string().nullable() }))
 });
 export type Cotizacion = z.infer<typeof cotizacionSchema>;
 
@@ -176,6 +176,8 @@ export const pedidosApi = {
     getRequest({ url: `${BASE}/cotizaciones`, schema: dato(z.object({ cotizaciones: z.array(cotizacionSchema) })) }).then((r) => r.data.cotizaciones),
   crearCotizacion: (payload: { proveedorId: number; lineaIds: string[]; nota?: string | null }) =>
     postRequest({ url: `${BASE}/cotizaciones`, body: payload, schema: dato(cotizacionSchema) }).then((r) => r.data),
+  guardarPreciosCotizacion: (id: string, precios: { lineaId: string; precioUnit: number | null }[]) =>
+    putRequest({ url: `${BASE}/cotizaciones/${id}/precios`, body: { precios }, schema: dato(cotizacionSchema) }).then((r) => r.data),
   aprobarCotizacion: (id: string) => postRequest({ url: `${BASE}/cotizaciones/${id}/aprobar`, body: {}, schema: dato(cotizacionSchema) }).then((r) => r.data),
   quitarAprobacionCotizacion: (id: string) => postRequest({ url: `${BASE}/cotizaciones/${id}/quitar-aprobacion`, body: {}, schema: dato(cotizacionSchema) }).then((r) => r.data),
   eliminarCotizacion: (id: string) => deleteRequest({ url: `${BASE}/cotizaciones/${id}`, schema: dato(z.object({ id: z.string() })) }).then((r) => r.data),

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, FileDown, FileText, Search, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileDown, FileText, FileUp, Search, Trash2, Undo2 } from "lucide-react";
+import { PreciosCotizacionModal } from "@/pages/pedidosLocales/PreciosCotizacionModal";
 import { pedidosApi, type Cotizacion } from "@/features/pedidosLocales/api";
 import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { codigoCotizacion, descargarCotizacionPdf } from "@/features/pedidosLocales/cotizacionPdf";
@@ -32,6 +33,7 @@ export function CotizacionesPage() {
   const [verHasta, setVerHasta] = useState(8);
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [trabajando, setTrabajando] = useState<string | null>(null);
+  const [preciosDe, setPreciosDe] = useState<Cotizacion | null>(null);
 
   const lineas = useMemo(() => porComprar.data ?? [], [porComprar.data]);
 
@@ -285,6 +287,12 @@ export function CotizacionesPage() {
                   <p className="text-xs text-[var(--color-on-surface-variant)]">
                     {c.lineas.length} {c.lineas.length === 1 ? "cosa" : "cosas"} · {c.creadoPor.nombre} · {cuando(c.creadoEn)}
                   </p>
+                  {c.lineas.some((l) => l.precioUnit != null) ? (
+                    <p className="text-xs font-semibold">
+                      Total Bs {c.lineas.reduce((a, l) => a + (l.precioUnit ?? 0) * l.cantidad, 0).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {c.lineas.some((l) => l.precioUnit == null) ? " (faltan precios)" : ""}
+                    </p>
+                  ) : null}
                 </div>
                 <span
                   className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${est === "APROBADA" ? "bg-[var(--color-success)] text-white" : est === "DESCARTADA" ? "bg-[var(--color-surface-container-high)] text-[var(--color-on-surface-variant)]" : "bg-[color-mix(in_srgb,var(--color-warning)_25%,transparent)]"}`}
@@ -293,6 +301,9 @@ export function CotizacionesPage() {
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setPreciosDe(c)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-primary)] px-3 py-1.5 text-sm font-semibold text-[var(--color-primary)]">
+                  <FileUp size={15} /> {c.lineas.some((l) => l.precioUnit != null) ? "Ver precios" : "Cargar precios"}
+                </button>
                 <button type="button" onClick={() => descargarCotizacionExcel(c)} className="flex items-center gap-1.5 rounded-xl border border-[var(--color-outline-variant)] px-3 py-1.5 text-sm font-semibold hover:border-[var(--color-primary)]">
                   <FileDown size={15} /> Excel
                 </button>
@@ -336,6 +347,7 @@ export function CotizacionesPage() {
           </button>
         ) : null}
       </div>
+      {preciosDe ? <PreciosCotizacionModal cotizacion={preciosDe} onClose={() => setPreciosDe(null)} onGuardado={() => void qc.invalidateQueries({ queryKey: ["pedidos-locales"] })} /> : null}
     </section>
   );
 }
