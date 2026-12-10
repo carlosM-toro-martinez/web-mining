@@ -1,5 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Crown, KeyRound, Plus, Search, Trash2, UsersRound } from "lucide-react";
+import { Crown, Download, KeyRound, Plus, Search, Trash2, Upload, UsersRound, X } from "lucide-react";
+import * as XLSX from "xlsx";
+import { AutocompleteSelect } from "@/shared/ui/AutocompleteSelect";
+import { normalizeSpreadsheetRow, readSpreadsheetSheets } from "@/shared/lib/spreadsheetImport";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useUpdateUserMutation } from "@/features/auth/hooks/useUsersManagement";
@@ -37,6 +40,10 @@ export function TareasAreasPage() {
 
   const areas = areasQuery.data ?? [];
   const usuarios = usuariosQuery.data ?? [];
+  const opcionesUsuarios = useMemo(
+    () => usuarios.map((u) => ({ id: String(u.id), label: u.nombre, searchText: u.role })),
+    [usuarios]
+  );
   const error = (e: unknown, def: string) => showError(normalizeApiError(e).message || def);
 
   function agregarArea(e: FormEvent) {
@@ -79,6 +86,7 @@ export function TareasAreasPage() {
             <Plus size={16} /> Agregar área
           </button>
         </form>
+        {isAdmin ? <PlantillaAccesos areas={areas} /> : null}
       </header>
 
       {areasQuery.isLoading ? (
@@ -109,24 +117,44 @@ export function TareasAreasPage() {
                 <span className="mb-1 flex items-center gap-1.5 font-semibold">
                   <Crown size={14} className="text-[var(--color-tertiary)]" /> Jefe de área
                 </span>
-                <select
-                  value={a.jefe?.id ?? ""}
-                  onChange={(e) =>
-                    actualizar.mutate(
-                      { id: a.id, body: { jefeId: e.target.value ? Number(e.target.value) : null } },
-                      {
-                        onSuccess: () => showSuccess("Jefe actualizado."),
-                        onError: (err) => error(err, "No se pudo cambiar el jefe.")
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <AutocompleteSelect
+                      value={a.jefe ? String(a.jefe.id) : ""}
+                      onChange={(valor) => {
+                        // Escribir para buscar no debe quitar al jefe: solo cambia al elegir a alguien
+                        if (!valor || valor === String(a.jefe?.id ?? "")) return;
+                        actualizar.mutate(
+                          { id: a.id, body: { jefeId: Number(valor) } },
+                          {
+                            onSuccess: () => showSuccess("Jefe actualizado."),
+                            onError: (err) => error(err, "No se pudo cambiar el jefe.")
+                          }
+                        );
+                      }}
+                      options={opcionesUsuarios}
+                      placeholder="Buscar por nombre..."
+                      maxVisibleOptions={40}
+                      className={inputTarea}
+                    />
+                  </div>
+                  {a.jefe ? (
+                    <button
+                      type="button"
+                      title="Dejar el área sin jefe"
+                      aria-label="Dejar el área sin jefe"
+                      onClick={() =>
+                        actualizar.mutate(
+                          { id: a.id, body: { jefeId: null } },
+                          { onSuccess: () => showSuccess("El área quedó sin jefe."), onError: (err) => error(err, "No se pudo quitar el jefe.") }
+                        )
                       }
-                    )
-                  }
-                  className={inputTarea}
-                >
-                  <option value="">Sin jefe</option>
-                  {usuarios.map((u) => (
-                    <option key={u.id} value={u.id}>{u.nombre}</option>
-                  ))}
-                </select>
+                      className="rounded-lg border border-[var(--color-border-soft)] p-2.5 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-error)]/12 hover:text-[var(--color-error)]"
+                    >
+                      <X size={15} />
+                    </button>
+                  ) : null}
+                </div>
               </label>
 
               {a.jefe ? (
@@ -376,5 +404,86 @@ function AccesoJefeModal({ usuario, onClose }: { usuario: { id: number; nombre: 
         </div>
       </form>
     </Modal>
+  );
+}
+
+
+// Excel para llenar los correos y contraseñas de los jefes de área y subirlo de una vez.
+// Las contraseñas actuales no se pueden leer (se guardan cifradas): la plantilla lleva el correo actual y columnas vacías para lo nuevo.
+function PlantillaAccesos({ areas }: { areas: Area[] }) {
+  const { showError, showSuccess } = useToast();
+  const qc = useQueryClient();
+  const actualizar = useUpdateUserMutation();
+  const [subiendo, setSubiendo] = useState(false);
+
+  function descargar() {
+    const filas = areas
+      .filter((a) => a.jefe)
+      .map((a) => ({
+        ID: a.jefe!.id,
+        Área: a.nombre,
+        Jefe: a.jefe!.nombre,
+        "Correo actual": a.jefe!.email ?? "",
+        Estado: a.jefe!.email?.endsWith("@marte.local") ? "Provisional" : "Ya tiene correo",
+        "Correo nuevo": "",
+        "Contraseña nueva": ""
+      }));
+    const hoja = XLSX.utils.json_to_sheet(filas);
+    hoja["!cols"] = [{ wch: 6 }, { wch: 22 }, { wch: 28 }, { wch: 42 }, { wch: 16 }, { wch: 34 }, { wch: 20 }];
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Jefes de área");
+    XLSX.writeFile(libro, "accesos_jefes_de_area.xlsx");
+  }
+
+  async function subir(archivo: File | undefined) {
+    if (!archivo) return;
+    setSubiendo(true);
+    try {
+      const hojas = await readSpreadsheetSheets(archivo);
+      const filas = (hojas[0]?.rows ?? []).map(normalizeSpreadsheetRow);
+      let ok = 0;
+      const fallos: string[] = [];
+      for (const f of filas) {
+        const id = Number(f["id"]);
+        const email = (f["correonuevo"] ?? "").trim();
+        const password = f["contrasenanueva"] ?? "";
+        if (!id || (!email && !password)) continue;
+        try {
+          await actualizar.mutateAsync({ id, payload: { ...(email ? { email } : {}), ...(password ? { password } : {}) } });
+          ok += 1;
+        } catch (err) {
+          fallos.push(`${f["jefe"] || id}: ${normalizeApiError(err).message}`);
+        }
+      }
+      void qc.invalidateQueries({ queryKey: ["tareas"] });
+      if (ok > 0) showSuccess(`${ok} ${ok === 1 ? "jefe actualizado" : "jefes actualizados"}.`);
+      if (fallos.length > 0) showError(`No se pudo: ${fallos.join(" · ")}`);
+      if (ok === 0 && fallos.length === 0) showError("No encontré filas con correo o contraseña nueva.");
+    } catch {
+      showError("No se pudo leer el archivo. Usa la plantilla descargada.");
+    } finally {
+      setSubiendo(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--color-border-soft)] pt-4">
+      <p className="mr-2 text-xs text-[var(--color-on-surface-variant)]">Correos y contraseñas de los jefes, todos de una vez:</p>
+      <button type="button" onClick={descargar} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-primary)]/50 px-3 py-2 text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10">
+        <Download size={14} /> Descargar Excel
+      </button>
+      <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-primary)]/50 px-3 py-2 text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10 ${subiendo ? "pointer-events-none opacity-50" : ""}`}>
+        <Upload size={14} /> {subiendo ? "Guardando..." : "Subir Excel completado"}
+        <input
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          className="hidden"
+          onChange={(e) => {
+            void subir(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      </label>
+    </div>
   );
 }
