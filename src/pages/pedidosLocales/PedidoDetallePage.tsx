@@ -19,6 +19,9 @@ interface Decision {
   proveedor?: ProveedorElegido | null;
 }
 
+// Lo aprobado que todavía no se compró ni está en una solicitud de pago
+const faltaComprar = (l: LineaPedido) => l.seguimiento?.porComprar ?? Number(l.cantidadAprobada ?? 0);
+
 export function PedidoDetallePage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -31,14 +34,13 @@ export function PedidoDetallePage() {
 
   const [decisiones, setDecisiones] = useState<Record<string, Decision>>({});
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
-  const [aCerrar, setACerrar] = useState<LineaPedido | null>(null);
   const [motivoCierre, setMotivoCierre] = useState("");
-  const [cerrarTodo, setCerrarTodo] = useState(false);
+  // Anular parte del pedido: qué líneas y cuánto de cada una
+  const [anular, setAnular] = useState<Record<string, { on: boolean; cant: string }> | null>(null);
 
   const revisar = useAccionPedido((v: { id: string; lineas: Parameters<typeof pedidosApi.revisar>[1] }) => pedidosApi.revisar(v.id, v.lineas));
   const cancelar = useAccionPedido((pid: string) => pedidosApi.cancelar(pid));
-  const cerrarPedido = useAccionPedido((v: { id: string; motivo: string }) => pedidosApi.cerrarPedido(v.id, v.motivo));
-  const cerrar = useAccionPedido((v: { lineaId: string; motivo: string }) => pedidosApi.cerrarLinea(v.lineaId, v.motivo));
+  const cerrarPedido = useAccionPedido((v: { id: string; motivo: string; lineas?: { lineaId: string; cantidad: number }[] }) => pedidosApi.cerrarPedido(v.id, v.motivo, v.lineas));
 
   const pendientes = useMemo(() => (p ? p.lineas.filter((l) => l.estado === "PENDIENTE") : []), [p]);
   const revisando = puedeAprobar && pendientes.length > 0 && p?.estado !== "CANCELADO";
@@ -56,7 +58,15 @@ export function PedidoDetallePage() {
     );
   }
 
-  const hayPorCerrar = puedeAprobar && p.estado !== "CANCELADO" && p.lineas.some((l) => l.estado === "APROBADA" && (l.seguimiento?.porComprar ?? 1) > 0);
+  const lineasAnulables = puedeAprobar && p.estado !== "CANCELADO" ? p.lineas.filter((l) => l.estado === "APROBADA" && faltaComprar(l) > 0) : [];
+  const hayPorCerrar = lineasAnulables.length > 0;
+  const marcadas = lineasAnulables.filter((l) => anular?.[l.id]?.on);
+  const elegidas = marcadas.map((l) => ({ lineaId: l.id, cantidad: Number((anular?.[l.id]?.cant ?? "").replace(",", ".")) }));
+  const anularValido = marcadas.length > 0 && elegidas.every((e, i) => e.cantidad > 0 && e.cantidad <= faltaComprar(marcadas[i]!) + 0.0001);
+  const abrirAnular = (soloId?: string) => {
+    setMotivoCierre("");
+    setAnular(Object.fromEntries(lineasAnulables.map((l) => [l.id, { on: soloId ? l.id === soloId : false, cant: String(faltaComprar(l)) }])));
+  };
   const aspecto = aspectoPedido(p);
   const esMio = p.solicitante.id === user?.id;
 
@@ -123,21 +133,22 @@ export function PedidoDetallePage() {
       </ConfirmDialog>
 
       <ConfirmDialog
-        open={cerrarTodo}
-        title="¿Anular lo que falta comprar?"
+        open={anular != null}
+        title="¿Qué no se comprará?"
         tone="danger"
         confirmLabel="Sí, anular"
         cancelLabel="No"
-        confirmDisabled={motivoCierre.trim().length < 3}
+        confirmDisabled={motivoCierre.trim().length < 3 || !anularValido}
         isLoading={cerrarPedido.isPending}
-        onCancel={() => setCerrarTodo(false)}
+        onCancel={() => setAnular(null)}
         onConfirm={() =>
+          anular &&
           cerrarPedido.mutate(
-            { id: p.id, motivo: motivoCierre.trim() },
+            { id: p.id, motivo: motivoCierre.trim(), lineas: elegidas },
             {
               onSuccess: () => {
                 recordarMotivo("CIERRE", motivoCierre);
-                setCerrarTodo(false);
+                setAnular(null);
                 showSuccess("Listo. Se le avisó a quien pidió.");
               },
               onError: (e) => showError(mensajeDeError(e, "No se pudo anular."))
@@ -145,40 +156,49 @@ export function PedidoDetallePage() {
           )
         }
       >
-        <p className="mb-2">
-          Se anula todo lo aprobado que todavía no se compró. Lo que ya está en una solicitud de pago o ya se compró se queda. Esto no se puede deshacer.
-          Escribe el motivo; quien pidió lo verá.
+        <p className="mb-3">
+          Marca lo que no se va a comprar y cuánto. Lo que ya está en una solicitud de pago o ya se compró no se toca. Esto no se puede deshacer.
         </p>
-        <MotivoSugerido tipo="CIERRE" value={motivoCierre} onChange={setMotivoCierre} autoFocus placeholder="Elige un motivo o escribe el tuyo" />
-      </ConfirmDialog>
-
-      <ConfirmDialog
-        open={aCerrar != null}
-        title="¿No se comprará?"
-        tone="danger"
-        confirmLabel="Sí, cerrar"
-        confirmDisabled={motivoCierre.trim().length < 3}
-        isLoading={cerrar.isPending}
-        onCancel={() => setACerrar(null)}
-        onConfirm={() =>
-          aCerrar &&
-          cerrar.mutate(
-            { lineaId: aCerrar.id, motivo: motivoCierre.trim() },
-            {
-              onSuccess: () => {
-                recordarMotivo("CIERRE", motivoCierre);
-                setACerrar(null);
-                showSuccess("Listo. Se le avisó a quien pidió.");
-              },
-              onError: (e) => showError(mensajeDeError(e, "No se pudo cerrar."))
-            }
-          )
-        }
-      >
-        <p className="mb-2">
-          «{aCerrar?.descripcion}» estaba aprobado. Escribe por qué al final no se comprará; quien pidió lo verá.
-        </p>
-        <MotivoSugerido tipo="CIERRE" value={motivoCierre} onChange={setMotivoCierre} autoFocus placeholder="Elige un motivo o escribe el tuyo" />
+        <ul className="mb-3 space-y-2">
+          {lineasAnulables.map((l) => {
+            const falta = faltaComprar(l);
+            const sel = anular?.[l.id] ?? { on: false, cant: String(falta) };
+            const cantNum = Number(sel.cant.replace(",", "."));
+            const mal = sel.on && (!(cantNum > 0) || cantNum > falta + 0.0001);
+            return (
+              <li key={l.id} className="rounded-lg border border-[var(--color-border-soft)] p-2.5">
+                <label className="flex items-start gap-2 text-sm font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={sel.on}
+                    onChange={(e) => setAnular((a) => ({ ...(a ?? {}), [l.id]: { ...sel, on: e.target.checked } }))}
+                    className="mt-1"
+                  />
+                  <span className="flex-1">
+                    {l.descripcion}
+                    <span className="block text-xs font-normal text-[var(--color-on-surface-variant)]">
+                      Aprobado {cantidadTexto(l.cantidadAprobada ?? 0)} {l.unidad} · falta comprar {cantidadTexto(falta)}
+                    </span>
+                  </span>
+                </label>
+                {sel.on ? (
+                  <label className="mt-2 flex items-center gap-2 pl-6 text-xs font-semibold">
+                    Cuánto anular
+                    <input
+                      inputMode="decimal"
+                      value={sel.cant}
+                      onChange={(e) => setAnular((a) => ({ ...(a ?? {}), [l.id]: { ...sel, cant: e.target.value } }))}
+                      className={`w-20 rounded-md border px-2 py-1 text-sm ${mal ? "border-[var(--color-error)]" : "border-[var(--color-border-soft)]"}`}
+                    />
+                    <span className="font-normal text-[var(--color-on-surface-variant)]">de {cantidadTexto(falta)} {l.unidad}</span>
+                    {mal ? <span className="text-[var(--color-error)]">máximo {cantidadTexto(falta)}</span> : null}
+                  </label>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        <MotivoSugerido tipo="CIERRE" value={motivoCierre} onChange={setMotivoCierre} placeholder="Elige un motivo o escribe el tuyo" />
       </ConfirmDialog>
 
       <header className="flex items-start gap-3">
@@ -196,13 +216,10 @@ export function PedidoDetallePage() {
         {hayPorCerrar ? (
           <button
             type="button"
-            onClick={() => {
-              setMotivoCierre("");
-              setCerrarTodo(true);
-            }}
+            onClick={() => abrirAnular()}
             className="flex items-center gap-1.5 rounded-xl border border-[var(--color-error)]/50 px-3 py-2 text-sm font-semibold text-[var(--color-error)] hover:bg-[var(--color-surface-container)]"
           >
-            <Ban size={16} /> Anular lo que falta
+            <Ban size={16} /> Anular lo que no se comprará
           </button>
         ) : null}
         <button
@@ -300,13 +317,10 @@ export function PedidoDetallePage() {
                   {puedeAprobar && l.estado === "APROBADA" && (l.seguimiento?.porComprar ?? 1) > 0 ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setMotivoCierre("");
-                        setACerrar(l);
-                      }}
+                      onClick={() => abrirAnular(l.id)}
                       className="flex items-center gap-1 pt-1 text-xs font-semibold text-[var(--color-on-surface-variant)] hover:text-[var(--color-error)]"
                     >
-                      <Ban size={13} /> No se comprará
+                      <Ban size={13} /> Anular (todo o una parte)
                     </button>
                   ) : null}
                 </div>
