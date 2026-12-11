@@ -452,7 +452,17 @@ const casi = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02, Math.ab
 
 // ── Proponer el precio de cada línea ────────────────────────────────────────
 export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): PropuestaPrecio[] {
-  const renglones = texto.map((t) => ({ t, f: ficha(t) }));
+  // Un producto con descripción larga ocupa varios renglones del PDF y el precio queda en uno solo:
+  // para reconocer el nombre, el renglón con dinero se junta con los de texto que lo rodean (arriba y abajo)
+  const conDinero = texto.map((t) => montosDe(t).length > 0);
+  const esCorte = (t: string) => /^\s*(?:sub\s*)?total\b|condiciones|validez|forma de pago/i.test(sinTildes(t)) || leerEncabezado(t) != null;
+  const vecinos = (i: number) => {
+    const extra: string[] = [];
+    for (let k = i - 1; k >= 0 && i - k <= 4 && !conDinero[k] && !esCorte(texto[k]!); k -= 1) extra.push(texto[k]!);
+    for (let k = i + 1; k < texto.length && k - i <= 4 && !conDinero[k] && !esCorte(texto[k]!); k += 1) extra.push(texto[k]!);
+    return extra;
+  };
+  const renglones = texto.map((t, i) => ({ t, f: ficha(conDinero[i] ? [t, ...vecinos(i)].join(" ") : t) }));
   // Encabezado de tabla vigente para cada renglón (el último que apareció antes)
   const encabezados: (Rol[] | null)[] = [];
   let vigente: Rol[] | null = null;
@@ -470,7 +480,9 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
       const base = coincidencia(fichas[li]!, r.f);
       if (base < MINIMO_COINCIDENCIA) return;
       // A igualdad de nombre gana el renglón que trae números (un título o encabezado no trae precios)
-      const s = base + (numerosDe(r.t).length >= 2 ? 0.02 : 0);
+      // Si dos renglones se parecen igual, gana el que trae la cantidad pedida (1 Pza no es 2 Rollos)
+      const cuenta = new RegExp(`(?:^|\\s)${String(lineas[li]!.cantidad).replace(".", "[.,]")}(?:\\s|$)`).test(r.t) ? 0.03 : 0;
+      const s = base + (numerosDe(r.t).length >= 2 ? 0.02 : 0) + (conDinero[ri] ? cuenta : 0);
       candidatos.push({ li, ri, s });
     });
   });
