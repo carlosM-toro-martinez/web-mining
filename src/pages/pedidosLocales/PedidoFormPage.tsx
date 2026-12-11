@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CloudOff, Minus, PackageSearch, Plus, Search, Send, StickyNote, Trash2, Wifi, X } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { pedidosApi, type LineaNueva, type ProductoCatalogo } from "@/features/pedidosLocales/api";
+import { pedidosApi, type EmpresaPedido, type LineaNueva, type ProductoCatalogo } from "@/features/pedidosLocales/api";
+import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { buscarProductos, indexar } from "@/features/pedidosLocales/buscar";
 import { useAccionPedido, useCatalogoPedidos, useContextoPedidos, useDetallePedido } from "@/features/pedidosLocales/hooks";
 import {
@@ -15,16 +16,19 @@ import {
   enviarPendientesAhora,
   useEnLinea
 } from "@/features/pedidosLocales/offline";
-import { UNIDADES, cantidadTexto } from "@/features/pedidosLocales/ui";
+import { FiltroEmpresa, UNIDADES, cantidadTexto } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
 interface LineaForm extends LineaNueva {
   clave: string;
   codigo: string | null;
+  // Proveedor sugerido (solo lo ve quien también aprueba)
+  proveedor?: ProveedorElegido | null;
 }
 
 interface Borrador {
+  empresa?: EmpresaPedido;
   areaId: number | null;
   nota: string;
   lineas: LineaForm[];
@@ -56,6 +60,7 @@ export function PedidoFormPage() {
   const claveBorrador = `borrador:${user?.id ?? 0}`;
 
   const [areaId, setAreaId] = useState<number | null>(null);
+  const [empresa, setEmpresa] = useState<EmpresaPedido>("MARTE");
   const [nota, setNota] = useState("");
   const [verNota, setVerNota] = useState(false);
   const [lineas, setLineas] = useState<LineaForm[]>([]);
@@ -66,6 +71,8 @@ export function PedidoFormPage() {
   const finRef = useRef<HTMLDivElement>(null);
 
   const areas = contexto.data?.areas ?? [];
+  // Quien aprueba deja su pedido aprobado en el acto: ahí puede sugerir el proveedor
+  const puedeSugerir = Boolean(contexto.data?.puedeAprobar);
 
   // Cargar lo que se va a editar (o el borrador que quedó a medias)
   useEffect(() => {
@@ -74,6 +81,7 @@ export function PedidoFormPage() {
       const p = detalle.data;
       if (!p) return;
       setAreaId(p.area.id);
+      setEmpresa(p.empresa);
       setNota(p.nota ?? "");
       setVerNota(Boolean(p.nota));
       setLineas(p.lineas.map((l) => ({ clave: claveLinea(), productoId: l.producto?.id ?? null, codigo: l.producto?.codigo ?? null, descripcion: l.descripcion, unidad: l.unidad, cantidad: l.cantidad })));
@@ -82,9 +90,10 @@ export function PedidoFormPage() {
       void pedidosDb.cola.get(localId!).then((item) => {
         if (item) {
           setAreaId(item.payload.areaId);
+          setEmpresa(item.payload.empresa ?? "MARTE");
           setNota(item.payload.nota ?? "");
           setVerNota(Boolean(item.payload.nota));
-          setLineas(item.payload.lineas.map((l) => ({ ...l, clave: claveLinea(), codigo: null })));
+          setLineas(item.payload.lineas.map((l) => ({ ...l, clave: claveLinea(), codigo: null, proveedor: l.proveedorId ? { id: l.proveedorId, nombre: "Proveedor elegido" } : null })));
         }
         setCargado(true);
       });
@@ -92,6 +101,7 @@ export function PedidoFormPage() {
       void leerGuardado<Borrador>(claveBorrador).then((g) => {
         if (g) {
           setAreaId(g.valor.areaId);
+          setEmpresa(g.valor.empresa ?? "MARTE");
           setNota(g.valor.nota);
           setVerNota(Boolean(g.valor.nota));
           setLineas(g.valor.lineas);
@@ -115,10 +125,10 @@ export function PedidoFormPage() {
       // Ya se está enviando: el borrador se borró y no debe volver a escribirse
       if (enviandoRef.current) return;
       if (lineas.length === 0 && !nota) void borrarGuardado(claveBorrador);
-      else void escribirGuardado(claveBorrador, { areaId, nota, lineas } satisfies Borrador);
+      else void escribirGuardado(claveBorrador, { empresa, areaId, nota, lineas } satisfies Borrador);
     }, 400);
     return () => window.clearTimeout(t);
-  }, [modo, cargado, areaId, nota, lineas, claveBorrador]);
+  }, [modo, cargado, empresa, areaId, nota, lineas, claveBorrador]);
 
   const indice = useMemo(() => indexar(catalogo.data ?? []), [catalogo.data]);
   const resultados = useMemo(() => buscarProductos(indice, busqueda, 8), [indice, busqueda]);
@@ -169,7 +179,8 @@ export function PedidoFormPage() {
       productoId: l.productoId,
       descripcion: l.descripcion.trim(),
       unidad: l.unidad.trim(),
-      cantidad: redondear(l.cantidad)
+      cantidad: redondear(l.cantidad),
+      ...(puedeSugerir && l.proveedorId ? { proveedorId: l.proveedorId } : {})
     }));
     setEnviando(true);
     enviandoRef.current = true;
@@ -189,6 +200,7 @@ export function PedidoFormPage() {
         areaNombre: areas.find((a) => a.id === areaId)?.nombre ?? "",
         payload: {
           clienteId,
+          empresa,
           areaId: areaId!,
           creadoEn: anterior?.payload.creadoEn ?? new Date().toISOString(),
           nota: nota.trim() || null,
@@ -258,6 +270,14 @@ export function PedidoFormPage() {
         {enLinea ? <Wifi size={18} /> : <CloudOff size={18} />}
         {enLinea ? "Con internet: tu pedido se enviará al instante." : "Sin internet: tu pedido se guardará en el teléfono y se enviará solo después."}
       </div>
+
+      {/* Empresa: solo al hacer el pedido */}
+      {modo !== "servidor" ? (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-[var(--color-on-surface-variant)]">¿Para qué empresa es?</p>
+          <FiltroEmpresa valor={empresa} onChange={(v) => setEmpresa(v ?? "MARTE")} />
+        </div>
+      ) : null}
 
       {/* Área */}
       {areas.length > 1 ? (
@@ -413,6 +433,24 @@ export function PedidoFormPage() {
                 </div>
                 <SelectorUnidad valor={l.unidad} onChange={(u) => cambiar(l.clave, { unidad: u })} />
               </div>
+              {puedeSugerir && modo !== "servidor" ? (
+                <div className="mt-3 space-y-1">
+                  <ElegirProveedor
+                    key={`${l.clave}-${l.proveedor?.id ?? 0}`}
+                    valor={l.proveedor ?? null}
+                    onChange={(prov) => cambiar(l.clave, { proveedor: prov, proveedorId: prov?.id ?? null })}
+                  />
+                  {l.proveedor && lineas.some((o) => o.clave !== l.clave && o.proveedor?.id !== l.proveedor?.id) ? (
+                    <button
+                      type="button"
+                      onClick={() => setLineas((ls) => ls.map((o) => ({ ...o, proveedor: l.proveedor ?? null, proveedorId: l.proveedor?.id ?? null })))}
+                      className="text-xs font-semibold text-[var(--color-primary)]"
+                    >
+                      Usar «{l.proveedor.nombre}» para todo el pedido
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </li>
           ))}
         </ol>

@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, FileDown, FileText, FileUp, Search, Trash2, Undo2 } from "lucide-react";
 import { PreciosCotizacionModal } from "@/pages/pedidosLocales/PreciosCotizacionModal";
-import { pedidosApi, type Cotizacion } from "@/features/pedidosLocales/api";
+import { pedidosApi, type Cotizacion, type EmpresaPedido } from "@/features/pedidosLocales/api";
 import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { codigoCotizacion, descargarCotizacionPdf } from "@/features/pedidosLocales/cotizacionPdf";
 import { descargarCotizacionExcel } from "@/features/pedidosLocales/cotizacionExcel";
-import { cantidadTexto, cuando, numeroPedido } from "@/features/pedidosLocales/ui";
+import { FiltroEmpresa, cantidadTexto, cuando, numeroPedido } from "@/features/pedidosLocales/ui";
 import { useContextoPedidos } from "@/features/pedidosLocales/hooks";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
@@ -18,8 +18,10 @@ const normalizar = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 export function CotizacionesPage() {
   const qc = useQueryClient();
   const { showError, showSuccess } = useToast();
-  const porComprar = useQuery({ queryKey: ["pedidos-locales", "por-comprar", "cotizar"], queryFn: () => pedidosApi.porComprar(), staleTime: 0, retry: false });
-  const historial = useQuery({ queryKey: ["pedidos-locales", "cotizaciones"], queryFn: () => pedidosApi.cotizaciones(), retry: false });
+  const [empresa, setEmpresa] = useState<EmpresaPedido>("MARTE");
+  // Sin lo que ya tiene una cotización aprobada: no se vuelve a cotizar
+  const porComprar = useQuery({ queryKey: ["pedidos-locales", "por-comprar", "cotizar", empresa], queryFn: () => pedidosApi.porComprar(undefined, empresa, true), staleTime: 0, retry: false });
+  const historial = useQuery({ queryKey: ["pedidos-locales", "cotizaciones", empresa], queryFn: () => pedidosApi.cotizaciones(empresa), retry: false });
   const [proveedor, setProveedor] = useState<ProveedorElegido | null>(null);
   const [nota, setNota] = useState("");
   const [buscar, setBuscar] = useState("");
@@ -144,6 +146,7 @@ export function CotizacionesPage() {
       </header>
 
       <div className="space-y-3 rounded-2xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-4">
+        <FiltroEmpresa valor={empresa} onChange={(v) => { setEmpresa(v ?? "MARTE"); setMarcadas(new Set()); }} />
         {sugeridos.length > 0 ? (
           <div className="space-y-1.5">
             <p className="text-sm font-semibold">Proveedores de lo aprobado que aún no se cotiza</p>

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronRight, ClipboardList, CloudOff, FileText, Filter, Hourglass, PencilLine, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import type { Pedido, Vista } from "@/features/pedidosLocales/api";
+import type { EmpresaPedido, Pedido, Vista } from "@/features/pedidosLocales/api";
 import { useCatalogoPedidos, useContextoPedidos, useListaPedidos } from "@/features/pedidosLocales/hooks";
 import { leerGuardado, enviarPendientesAhora, quitarDeCola, useColaPedidos, useEnLinea, type PedidoEnCola } from "@/features/pedidosLocales/offline";
-import { ASPECTO_PEDIDO, Chip, aspectoLinea, aspectoPedido, cantidadTexto, cuando, numeroPedido, type Aspecto } from "@/features/pedidosLocales/ui";
+import { ASPECTO_PEDIDO, Chip, FiltroEmpresa, InsigniaEmpresa, aspectoLinea, aspectoPedido, cantidadTexto, cuando, numeroPedido, type Aspecto } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
@@ -36,6 +36,7 @@ export function PedidosLocalesPage() {
 
   const [q, setQ] = useState("");
   const [areaId, setAreaId] = useState<number | undefined>();
+  const [empresa, setEmpresa] = useState<EmpresaPedido | undefined>();
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [verFiltros, setVerFiltros] = useState(false);
@@ -45,8 +46,8 @@ export function PedidosLocalesPage() {
     return () => window.clearTimeout(t);
   }, [q]);
 
-  const lista = useListaPedidos({ vista, q: qDiferida || undefined, areaId, desde: desde || undefined, hasta: hasta || undefined }, Boolean(c?.puedeUsar));
-  const porAprobar = useListaPedidos({ vista: "por_aprobar" }, Boolean(c?.puedeAprobar));
+  const lista = useListaPedidos({ vista, q: qDiferida || undefined, areaId, empresa, desde: desde || undefined, hasta: hasta || undefined }, Boolean(c?.puedeUsar));
+  const porAprobar = useListaPedidos({ vista: "por_aprobar", empresa }, Boolean(c?.puedeAprobar));
   // Con solo abrir el módulo con internet, el catálogo ya queda en el teléfono para pedir sin señal
   useCatalogoPedidos(Boolean(c?.puedeUsar));
 
@@ -148,6 +149,8 @@ export function PedidosLocalesPage() {
         </nav>
       ) : null}
 
+      <FiltroEmpresa valor={empresa} onChange={setEmpresa} conTodas />
+
       {/* Filtro por área: a la vista, para revisar de a un área */}
       {mostrarAreas ? (
         <nav aria-label="Filtrar por área" className="-mt-2 flex gap-2 overflow-x-auto pb-1">
@@ -187,7 +190,10 @@ export function PedidosLocalesPage() {
           {cola.map((item) => (
             <article key={item.clienteId} className="rounded-xl bg-[var(--color-surface-container)] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Chip aspecto={ASPECTO_PEDIDO.POR_ENVIAR} />
+                <span className="flex items-center gap-2">
+                  <Chip aspecto={ASPECTO_PEDIDO.POR_ENVIAR} />
+                  <InsigniaEmpresa empresa={item.payload.empresa ?? "MARTE"} />
+                </span>
                 <span className="text-xs text-[var(--color-on-surface-variant)]">
                   {item.areaNombre} · {cuando(item.payload.creadoEn)}
                 </span>
@@ -305,7 +311,7 @@ function TarjetaPedido({ pedido: p, mostrarQuien }: { pedido: Pedido; mostrarQui
         <span className="text-xs text-[var(--color-on-surface-variant)]">{cuando(p.creadoEn)}</span>
       </div>
       <p className="mt-2 font-semibold">
-        {numeroPedido(p.numero)} · {p.area.nombre}
+        {numeroPedido(p.numero)} · {p.area.nombre} <InsigniaEmpresa empresa={p.empresa} />
         {mostrarQuien ? <span className="font-normal text-[var(--color-on-surface-variant)]"> · {p.solicitante.nombre}</span> : null}
       </p>
       <p className="mt-1 text-sm text-[var(--color-on-surface-variant)]">

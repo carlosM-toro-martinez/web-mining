@@ -47,10 +47,14 @@ export const seguimientoSchema = z.object({
 });
 export type Seguimiento = z.infer<typeof seguimientoSchema>;
 
+export const empresaPedidoSchema = z.enum(["MARTE", "EMUSA"]);
+export type EmpresaPedido = z.infer<typeof empresaPedidoSchema>;
+
 export const pedidoSchema = z.object({
   id: z.string(),
   numero: z.number(),
   clienteId: z.string(),
+  empresa: empresaPedidoSchema.default("MARTE"),
   area: z.object({ id: z.number(), nombre: z.string() }),
   solicitante: personaSchema,
   creadoEn: z.string(),
@@ -87,10 +91,13 @@ export interface LineaNueva {
   descripcion: string;
   unidad: string;
   cantidad: number;
+  // Proveedor sugerido: solo lo toma el servidor si quien pide también aprueba
+  proveedorId?: number | null;
 }
 
 export interface CrearPedidoPayload {
   clienteId: string;
+  empresa?: EmpresaPedido;
   areaId: number;
   creadoEn: string;
   nota: string | null;
@@ -102,6 +109,7 @@ export type Vista = "mios" | "todos" | "por_aprobar";
 export interface FiltrosLista {
   vista: Vista;
   areaId?: number;
+  empresa?: EmpresaPedido;
   q?: string;
   desde?: string;
   hasta?: string;
@@ -134,6 +142,7 @@ export const cotizacionSchema = z.object({
   numero: z.number(),
   creadoEn: z.string(),
   nota: z.string().nullable(),
+  empresa: empresaPedidoSchema.default("MARTE"),
   proveedor: z.object({ id: z.number(), nombre: z.string(), nit: z.string().nullable(), contacto: z.string().nullable(), lugar: z.string().nullable() }),
   creadoPor: personaSchema,
   aprobada: z.boolean().default(false),
@@ -172,8 +181,12 @@ export const pedidosApi = {
       body: { nombre, nit },
       schema: dato(z.object({ id: z.number(), nombre: z.string(), nit: z.string().nullable(), yaExistia: z.boolean() }))
     }).then((r) => r.data),
-  cotizaciones: () =>
-    getRequest({ url: `${BASE}/cotizaciones`, schema: dato(z.object({ cotizaciones: z.array(cotizacionSchema) })) }).then((r) => r.data.cotizaciones),
+  cotizaciones: (empresa?: EmpresaPedido) =>
+    getRequest({
+      url: `${BASE}/cotizaciones`,
+      schema: dato(z.object({ cotizaciones: z.array(cotizacionSchema) })),
+      config: { params: empresa ? { empresa } : {} }
+    }).then((r) => r.data.cotizaciones),
   crearCotizacion: (payload: { proveedorId: number; lineaIds: string[]; nota?: string | null }) =>
     postRequest({ url: `${BASE}/cotizaciones`, body: payload, schema: dato(cotizacionSchema) }).then((r) => r.data),
   guardarPreciosCotizacion: (id: string, precios: { lineaId: string; precioUnit: number | null }[]) =>
@@ -183,11 +196,12 @@ export const pedidosApi = {
   eliminarCotizacion: (id: string) => deleteRequest({ url: `${BASE}/cotizaciones/${id}`, schema: dato(z.object({ id: z.string() })) }).then((r) => r.data),
   revisar: (id: string, lineas: { id: string; accion: "APROBAR" | "RECHAZAR"; cantidad?: number; motivo?: string | null; proveedorId?: number | null }[]) =>
     postRequest({ url: `${BASE}/${id}/revision`, body: { lineas }, schema: dato(pedidoSchema) }).then((r) => r.data),
-  porComprar: (excluirSolicitudId?: string) =>
+  // paraCotizar: sin lo que ya tiene una cotización aprobada
+  porComprar: (excluirSolicitudId?: string, empresa: EmpresaPedido = "MARTE", paraCotizar = false) =>
     getRequest({
       url: `${BASE}/por-comprar`,
       schema: dato(z.array(lineaPorComprarSchema)),
-      config: { params: excluirSolicitudId ? { excluirSolicitudId } : {} }
+      config: { params: { empresa, ...(excluirSolicitudId ? { excluirSolicitudId } : {}), ...(paraCotizar ? { paraCotizar: "1" } : {}) } }
     }).then((r) => r.data),
   cerrarLinea: (lineaId: string, motivo: string) =>
     postRequest({ url: `${BASE}/lineas/${lineaId}/cerrar`, body: { motivo }, schema: dato(pedidoSchema) }).then((r) => r.data)

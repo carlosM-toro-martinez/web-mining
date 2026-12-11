@@ -7,7 +7,7 @@ import { useAccionPedido, useContextoPedidos, useDetallePedido } from "@/feature
 import { MotivoSugerido, recordarMotivo } from "@/features/pedidosLocales/MotivoSugerido";
 import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { descargarPedidoPdf } from "@/features/pedidosLocales/pdf";
-import { CaminoPedido, Chip, aspectoLinea, aspectoPedido, cantidadTexto, cuando, dia, fechaHora, numeroPedido } from "@/features/pedidosLocales/ui";
+import { CaminoPedido, Chip, InsigniaEmpresa, aspectoLinea, aspectoPedido, cantidadTexto, cuando, dia, fechaHora, numeroPedido } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
@@ -153,7 +153,9 @@ export function PedidoDetallePage() {
           <ArrowLeft size={22} />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">Pedido {numeroPedido(p.numero)}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
+            Pedido {numeroPedido(p.numero)} <InsigniaEmpresa empresa={p.empresa} />
+          </h1>
           <p className="text-sm text-[var(--color-on-surface-variant)]">
             {p.area.nombre} · {p.solicitante.nombre}
           </p>

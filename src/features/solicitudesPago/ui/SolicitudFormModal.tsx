@@ -198,9 +198,9 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   );
   // Lo aprobado en pedidos locales que falta comprar (al editar, cuenta también lo de esta solicitud)
   const porComprar = useQuery({
-    queryKey: ["pedidos-locales", "por-comprar", solicitud?.id ?? null],
-    queryFn: () => pedidosApi.porComprar(solicitud?.id),
-    enabled: isOpen && empresa === "MARTE",
+    queryKey: ["pedidos-locales", "por-comprar", solicitud?.id ?? null, empresa],
+    queryFn: () => pedidosApi.porComprar(solicitud?.id, empresa),
+    enabled: isOpen,
     staleTime: 0,
     retry: false
   });
@@ -229,9 +229,9 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   }, [disponibles, items, proveedorId]);
   // Cotizaciones hechas a proveedores que todavía tienen cosas por comprar (ya aprobadas)
   const cotizacionesQuery = useQuery({
-    queryKey: ["pedidos-locales", "cotizaciones", "para-solicitud"],
-    queryFn: () => pedidosApi.cotizaciones(),
-    enabled: isOpen && empresa === "MARTE" && !editando,
+    queryKey: ["pedidos-locales", "cotizaciones", "para-solicitud", empresa],
+    queryFn: () => pedidosApi.cotizaciones(empresa),
+    enabled: isOpen && !editando,
     staleTime: 0,
     retry: false
   });
@@ -950,7 +950,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
                   )}
                 </div>
 
-                {empresa === "MARTE" && !editando ? (
+                {!editando ? (
                   <div className="space-y-3 rounded-xl border-2 border-[var(--color-success)] p-4">
                     <div>
                       <p className="text-sm font-bold text-[var(--color-success)]">Cotizaciones aprobadas por pagar</p>
@@ -1086,22 +1086,20 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
                     ) : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {empresa === "MARTE" ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setItems((actuales) => {
-                            // Si solo hay una línea vacía, el documento la reemplaza
-                            const vacia = actuales.length === 1 && actuales[0]!.tipo === "LIBRE" && !actuales[0]!.descripcion.trim() && !actuales[0]!.precioUnit;
-                            return vacia ? [documentoVacio()] : [...actuales, documentoVacio()];
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-primary)]"
-                      >
-                        <ClipboardList size={14} /> Agregar factura de pedidos locales
-                        {disponibles.length > 0 ? <span className="rounded-full bg-[var(--color-on-primary)]/20 px-1.5">{disponibles.length}</span> : null}
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setItems((actuales) => {
+                          // Si solo hay una línea vacía, el documento la reemplaza
+                          const vacia = actuales.length === 1 && actuales[0]!.tipo === "LIBRE" && !actuales[0]!.descripcion.trim() && !actuales[0]!.precioUnit;
+                          return vacia ? [documentoVacio()] : [...actuales, documentoVacio()];
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-primary)]"
+                    >
+                      <ClipboardList size={14} /> Agregar factura de pedidos locales
+                      {disponibles.length > 0 ? <span className="rounded-full bg-[var(--color-on-primary)]/20 px-1.5">{disponibles.length}</span> : null}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setItems((actuales) => [...actuales, itemVacio()])}

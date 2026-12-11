@@ -14,7 +14,7 @@ import {
   Truck,
   HandHeart
 } from "lucide-react";
-import type { Etapa, EstadoLinea, EstadoPedido, LineaPedido, Pedido } from "@/features/pedidosLocales/api";
+import type { EmpresaPedido, Etapa, EstadoLinea, EstadoPedido, LineaPedido, Pedido } from "@/features/pedidosLocales/api";
 
 export interface Aspecto {
   etiqueta: string;
@@ -180,3 +180,32 @@ export function cantidadTexto(n: number) {
 }
 
 export const UNIDADES = ["Pza", "Par", "Kg", "m", "Lt", "Bolsa", "Caja", "Rollo", "Galón", "Juego", "Global"];
+
+// Etiqueta «EMUSA» (los de Marte no llevan etiqueta para no llenar la pantalla)
+export function InsigniaEmpresa({ empresa }: { empresa: EmpresaPedido }) {
+  if (empresa !== "EMUSA") return null;
+  return <span className="rounded-md bg-[var(--color-tertiary)] px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-[var(--color-on-tertiary)]">EMUSA</span>;
+}
+
+// Filtro Marte / EMUSA que se repite en cada paso (lista, cotizaciones…)
+export function FiltroEmpresa({ valor, onChange, conTodas = false }: { valor: EmpresaPedido | undefined; onChange: (v: EmpresaPedido | undefined) => void; conTodas?: boolean }) {
+  const opciones: { v: EmpresaPedido | undefined; texto: string }[] = [...(conTodas ? [{ v: undefined, texto: "Todas las empresas" }] : []), { v: "MARTE", texto: "Marte" }, { v: "EMUSA", texto: "EMUSA" }];
+  return (
+    <nav aria-label="Filtrar por empresa" className="flex gap-2 overflow-x-auto">
+      {opciones.map((o) => (
+        <button
+          key={o.texto}
+          type="button"
+          onClick={() => onChange(o.v)}
+          className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
+            valor === o.v
+              ? "border-[var(--color-tertiary)] bg-[color-mix(in_srgb,var(--color-tertiary)_16%,transparent)] text-[var(--color-tertiary)]"
+              : "border-[var(--color-outline-variant)] hover:bg-[var(--color-surface-container-high)]"
+          }`}
+        >
+          {o.texto}
+        </button>
+      ))}
+    </nav>
+  );
+}
