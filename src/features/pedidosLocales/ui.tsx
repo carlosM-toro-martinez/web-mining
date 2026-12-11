@@ -53,7 +53,7 @@ export const ASPECTO_ETAPA: Record<Etapa, Aspecto> = {
   EN_COMPRA: { etiqueta: "En compra", ayuda: "Ya está en una solicitud de pago. Falta que la paguen.", icono: ShoppingCart, ...azul },
   EN_CAMINO: { etiqueta: "En camino", ayuda: "Ya se pagó. Falta que llegue a almacén.", icono: Truck, ...azul },
   EN_ALMACEN: { etiqueta: "Listo para recoger", ayuda: "Llegó a almacén. Pasa a recogerlo.", icono: PackageCheck, ...amarillo },
-  RECOGIDO: { etiqueta: "Recogido", ayuda: "Ya lo recogiste. Este pedido terminó.", icono: HandHeart, ...verde }
+  RECOGIDO: { etiqueta: "Completado", ayuda: "Ya está todo (recogido o pagado si era un servicio). Este pedido terminó.", icono: HandHeart, ...verde }
 };
 
 export function aspectoLinea(l: LineaPedido): Aspecto {

@@ -79,6 +79,7 @@ export const pedidoSchema = z.object({
       revisadoPor: personaSchema.nullable(),
       revisadoAt: z.string().nullable(),
       proveedor: z.object({ id: z.number(), nombre: z.string() }).nullable().default(null),
+      esServicio: z.boolean().default(false),
       seguimiento: seguimientoSchema.nullable().default(null)
     })
   )
@@ -93,6 +94,8 @@ export interface LineaNueva {
   cantidad: number;
   // Proveedor sugerido: solo lo toma el servidor si quien pide también aprueba
   proveedorId?: number | null;
+  // Un servicio no llega a almacén: queda completo al pagarse
+  esServicio?: boolean;
 }
 
 export interface CrearPedidoPayload {

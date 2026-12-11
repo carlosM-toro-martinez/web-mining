@@ -84,7 +84,7 @@ export function PedidoFormPage() {
       setEmpresa(p.empresa);
       setNota(p.nota ?? "");
       setVerNota(Boolean(p.nota));
-      setLineas(p.lineas.map((l) => ({ clave: claveLinea(), productoId: l.producto?.id ?? null, codigo: l.producto?.codigo ?? null, descripcion: l.descripcion, unidad: l.unidad, cantidad: l.cantidad })));
+      setLineas(p.lineas.map((l) => ({ clave: claveLinea(), productoId: l.producto?.id ?? null, codigo: l.producto?.codigo ?? null, descripcion: l.descripcion, unidad: l.unidad, cantidad: l.cantidad, esServicio: l.esServicio })));
       setCargado(true);
     } else if (modo === "local") {
       void pedidosDb.cola.get(localId!).then((item) => {
@@ -180,6 +180,7 @@ export function PedidoFormPage() {
       descripcion: l.descripcion.trim(),
       unidad: l.unidad.trim(),
       cantidad: redondear(l.cantidad),
+      ...(l.esServicio ? { esServicio: true } : {}),
       ...(puedeSugerir && l.proveedorId ? { proveedorId: l.proveedorId } : {})
     }));
     setEnviando(true);
@@ -433,6 +434,10 @@ export function PedidoFormPage() {
                 </div>
                 <SelectorUnidad valor={l.unidad} onChange={(u) => cambiar(l.clave, { unidad: u })} />
               </div>
+              <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-[var(--color-on-surface-variant)]">
+                <input type="checkbox" checked={Boolean(l.esServicio)} onChange={(e) => cambiar(l.clave, { esServicio: e.target.checked })} className="h-5 w-5" />
+                Es un servicio <span className="text-xs">(no llega nada a almacén)</span>
+              </label>
               {puedeSugerir && modo !== "servidor" ? (
                 <div className="mt-3 space-y-1">
                   <ElegirProveedor

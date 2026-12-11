@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { useCreateProveedorMutation } from "@/features/proveedores/hooks/useProveedores";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
@@ -9,12 +9,14 @@ interface CreateProveedorModalProps {
   onClose: () => void;
   // Se llama con el proveedor recién creado (para usarlo de inmediato en otra pantalla)
   onCreated?: (proveedor: { id: number; nombre: string; nit?: string | null }) => void;
+  // Datos que ya se conocen (por ejemplo, leídos de una factura): se escriben al abrir
+  inicial?: { nombre?: string; nit?: string } | null;
 }
 
 const inputClassName =
   "w-full rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-highest)] px-3 py-2.5 text-sm text-[var(--color-on-surface)] outline-none transition focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]";
 
-export function CreateProveedorModal({ isOpen, onClose, onCreated }: CreateProveedorModalProps) {
+export function CreateProveedorModal({ isOpen, onClose, onCreated, inicial = null }: CreateProveedorModalProps) {
   const { showSuccess, showError } = useToast();
   const createProveedorMutation = useCreateProveedorMutation();
 
@@ -23,6 +25,13 @@ export function CreateProveedorModal({ isOpen, onClose, onCreated }: CreateProve
   const [contacto, setContacto] = useState("");
   const [razonSocial, setRazonSocial] = useState("");
   const [nit, setNit] = useState("");
+
+  useEffect(() => {
+    if (!isOpen || !inicial) return;
+    setNombre(inicial.nombre ?? "");
+    setRazonSocial(inicial.nombre ?? "");
+    setNit(inicial.nit ?? "");
+  }, [isOpen, inicial]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

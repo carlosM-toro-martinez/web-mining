@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronLeft, ChevronRight, ClipboardList, Plus, Save, Search, Trash2, UserPlus, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ClipboardList, FileText, Plus, Save, Search, Trash2, TriangleAlert, Upload, UserPlus, X } from "lucide-react";
 import { pedidosApi } from "@/features/pedidosLocales/api";
 import { DocumentoPedidos, descripcionAutomatica, totalDocumento, type LineaDocumento } from "@/features/solicitudesPago/ui/DocumentoPedidos";
 import { documentoDeCompra, fechaDeCompra, formatBs as formatBsCompra, formatCantidad, formatFecha, llegadaDeEstado, valorItem } from "@/features/compras/lib/compraResumen";
@@ -14,7 +14,8 @@ import {
   useGuardarBorradorMutation,
   useUpdateSolicitudMutation
 } from "@/features/solicitudesPago/hooks/useSolicitudesPago";
-import type { BorradorSolicitud } from "@/features/solicitudesPago/api/solicitudesPagoApi";
+import { getBeneficiarios, type BorradorSolicitud } from "@/features/solicitudesPago/api/solicitudesPagoApi";
+import { leerFactura, type FacturaLeida } from "@/features/solicitudesPago/lib/leerFactura";
 import { ETIQUETA_FIRMA, TIPOS_FIRMA, formatBs, firmaDe } from "@/features/solicitudesPago/lib/etiquetas";
 import type { Empresa } from "@/features/solicitudesPago/lib/empresas";
 import { empresaDe } from "@/features/solicitudesPago/lib/empresas";
@@ -152,6 +153,11 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   const [informeUso, setInformeUso] = useState("");
   const [observaciones, setObservaciones] = useState("");
   const [items, setItems] = useState<ItemForm[]>([itemVacio()]);
+  // Factura leída desde un archivo: su número queda registrado con la solicitud
+  const [facturaNumero, setFacturaNumero] = useState("");
+  const [facturaAvisos, setFacturaAvisos] = useState<string[]>([]);
+  const [leyendoFactura, setLeyendoFactura] = useState<string | null>(null);
+  const [proveedorInicial, setProveedorInicial] = useState<{ nombre?: string; nit?: string } | null>(null);
   const [firmas, setFirmas] = useState<Record<TipoFirma, { nombre: string; cargo: string }>>({
     ELABORADO: { nombre: "", cargo: "" },
     REVISADO: { nombre: "", cargo: "" },
@@ -315,6 +321,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setDestino(solicitud.destino ?? "");
       setInformeUso(solicitud.informeUso ?? "");
       setObservaciones(solicitud.observaciones ?? "");
+      setFacturaNumero("");
       setItems(
         solicitud.items.length
           ? solicitud.items.map((item): ItemForm => {
@@ -377,6 +384,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setDestino(texto(d.destino));
       setInformeUso(texto(d.informeUso));
       setObservaciones(texto(d.observaciones));
+      setFacturaNumero(texto(d.facturaNumero));
       setItems(Array.isArray(d.items) && d.items.length > 0 ? (d.items as ItemForm[]) : [itemVacio()]);
       if (d.firmas && typeof d.firmas === "object") setFirmas((actual) => ({ ...actual, ...(d.firmas as Record<TipoFirma, { nombre: string; cargo: string }>) }));
       setGuardarFirmantes(false);
@@ -398,8 +406,11 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setDestino("");
       setInformeUso("");
       setObservaciones("");
+      setFacturaNumero("");
       setItems([itemVacio()]);
     }
+    setFacturaAvisos([]);
+    setLeyendoFactura(null);
     setPaso(solicitud ? 2 : borrador && typeof borrador.datos.paso === "number" ? Math.min(4, Math.max(1, borrador.datos.paso)) : 1);
     setBorradorId(solicitud ? null : (borrador?.id ?? null));
     setGuardadoSnap(null);
@@ -452,7 +463,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
 
   // Lo escrito, para saber si quedó algo sin guardar al cerrar
   const hayContenido = Boolean(proveedorId || beneficiario.trim() || destino.trim() || observaciones.trim() || items.some((i) => i.tipo === "DOCUMENTO" || i.descripcion.trim() || i.precioUnit));
-  const instantanea = JSON.stringify([beneficiario, nit, banco, cuenta, proveedorId, compraId, paraAlmacen, cotizacion, destino, informeUso, observaciones, items, solicitadoPor, firmas]);
+  const instantanea = JSON.stringify([beneficiario, nit, banco, cuenta, proveedorId, compraId, paraAlmacen, cotizacion, destino, informeUso, observaciones, items, solicitadoPor, firmas, facturaNumero]);
   const sinGuardar = !editando && hayContenido && instantanea !== guardadoSnap;
   useEffect(() => {
     // Al continuar un borrador, lo recién cargado cuenta como guardado
@@ -471,7 +482,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   }
 
   function datosBorrador(): Record<string, unknown> {
-    return { beneficiario, nit, banco, cuenta, proveedorId, compraId, pedidoTexto, paraAlmacen, cotizacion, destino, informeUso, observaciones, items, solicitadoPor, firmas, paso };
+    return { beneficiario, nit, banco, cuenta, proveedorId, compraId, pedidoTexto, paraAlmacen, cotizacion, destino, informeUso, observaciones, items, solicitadoPor, firmas, facturaNumero, paso };
   }
 
   function guardarComoBorrador(salir: boolean) {
@@ -603,13 +614,78 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     setDestino("");
     setInformeUso("");
     setObservaciones("");
+    setFacturaNumero("");
+    setFacturaAvisos([]);
     setItems([itemVacio()]);
+  }
+
+  // Lee una factura (PDF o foto) y arma la solicitud: proveedor, número de factura y cada renglón
+  async function subirFactura(archivo: File) {
+    setLeyendoFactura("Abriendo la factura…");
+    try {
+      const leida = await leerFactura(archivo, setLeyendoFactura);
+      await aplicarFactura(leida);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "No se pudo leer la factura.");
+    } finally {
+      setLeyendoFactura(null);
+    }
+  }
+
+  async function aplicarFactura(f: FacturaLeida) {
+    setFacturaAvisos(f.avisos);
+    setFacturaNumero(f.numero ?? "");
+    if (f.renglones.length > 0) {
+      const nuevos = f.renglones.map(
+        (r): ItemForm => ({
+          ...itemVacio(),
+          modo: "MANUAL",
+          documento: f.numero ?? "",
+          descripcion: r.descripcion,
+          cantidad: String(r.cantidad),
+          precioUnit: String(r.precioUnit),
+          descuento: String(r.descuento)
+        })
+      );
+      // Lo leído reemplaza lo que había: la factura ya trae todo el detalle
+      setItems(nuevos);
+    }
+    // Proveedor: se busca por NIT entre los registrados; si no existe se ofrece crearlo
+    let hallado: Awaited<ReturnType<typeof getBeneficiarios>>["data"][number] | undefined;
+    try {
+      for (const busqueda of [f.nit, f.proveedor].filter((x): x is string => Boolean(x))) {
+        const respuesta = await getBeneficiarios(busqueda);
+        hallado = respuesta.data.find((b) => b.proveedorId && ((f.nit && b.nit?.replace(/\D/g, "") === f.nit) || (!f.nit && b.nombre.toLowerCase() === f.proveedor?.toLowerCase())));
+        if (hallado) break;
+      }
+    } catch {
+      // Si la búsqueda falla se ofrece crear el proveedor
+    }
+    if (hallado) {
+      setBeneficiario(hallado.nombre);
+      setNit(hallado.nit ?? "");
+      setBanco(hallado.banco ?? "");
+      setCuenta(hallado.cuenta ?? "");
+      setProveedorId(hallado.proveedorId);
+      showSuccess(`Factura ${f.numero ?? ""} de ${hallado.nombre}: ${f.renglones.length} ${f.renglones.length === 1 ? "renglón leído" : "renglones leídos"}. Revisa y sigue.`);
+      setPaso(2);
+    } else {
+      setBeneficiario(f.proveedor ?? "");
+      setNit(f.nit ?? "");
+      setProveedorId(null);
+      setProveedorInicial({ nombre: f.proveedor ?? "", nit: f.nit ?? "" });
+      setProveedorModalAbierto(true);
+      showSuccess("Leí la factura, pero ese proveedor no está registrado. Completa sus datos para crearlo.");
+    }
   }
 
   function proveedorCreado(proveedor: { id: number; nombre: string; nit?: string | null }) {
     setBeneficiario(proveedor.nombre);
     setNit(proveedor.nit ?? "");
     setProveedorId(proveedor.id);
+    // Si venía de una factura leída, se sigue directo a revisar lo que se paga
+    if (proveedorInicial && facturaNumero) setPaso(2);
+    setProveedorInicial(null);
   }
 
   function elegirPedido(opcion: SearchSelectOption) {
@@ -793,6 +869,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       compraId: compraId || null,
       // Ligada a un pedido existente, se recibe por ese pedido. Con pedidos locales va siempre a almacén.
       paraAlmacen: hayDocumentos || (paraAlmacen && !compraId),
+      ...(facturaNumero && !editando ? { tipoDocumento: "FACTURA" as const, numeroFactura: facturaNumero } : {}),
       beneficiarioNombre: beneficiario.trim(),
       beneficiarioNit: nit.trim() || null,
       banco: banco.trim() || null,
@@ -818,7 +895,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
               // Con documentos la numeración es automática y seguida
               referencia: hayDocumentos ? null : item.referencia.trim() || null,
               descripcion: item.descripcion.trim(),
-              documento: null,
+              documento: item.documento.trim() || null,
               cantidad: aNumero(item.cantidad),
               precioUnit: aNumero(item.precioUnit),
               descuento: aNumero(item.descuento)
@@ -914,6 +991,44 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
             {/* ── Paso 1: proveedor y cotización ── */}
             {paso === 1 ? (
               <div className="space-y-5">
+                {!editando ? (
+                  <div className="rounded-xl border-2 border-dashed border-[var(--color-primary)] p-4">
+                    <p className="flex items-center gap-2 text-sm font-bold text-[var(--color-primary)]">
+                      <FileText size={18} /> ¿Ya tienes la factura?
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">
+                      Súbela (PDF o foto) y se llena sola: proveedor, número de factura y cada renglón con su precio. Tú solo revisas.
+                    </p>
+                    <label
+                      className={`mt-3 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--color-on-primary)] ${leyendoFactura ? "pointer-events-none opacity-70" : ""}`}
+                    >
+                      <Upload size={16} /> {leyendoFactura ? "Leyendo…" : "Subir factura"}
+                      <input
+                        type="file"
+                        accept="application/pdf,image/*"
+                        className="sr-only"
+                        data-testid="subir-factura"
+                        disabled={Boolean(leyendoFactura)}
+                        onChange={(e) => {
+                          const archivo = e.target.files?.[0];
+                          e.target.value = "";
+                          if (archivo) void subirFactura(archivo);
+                        }}
+                      />
+                    </label>
+                    {leyendoFactura ? <p className="mt-2 text-xs font-semibold text-[var(--color-on-surface-variant)]">{leyendoFactura}</p> : null}
+                    {facturaNumero && !leyendoFactura ? (
+                      <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-success)]">
+                        <Check size={14} /> Factura Nº {facturaNumero} leída. Sigue con «Siguiente» para revisar los renglones.
+                      </p>
+                    ) : null}
+                    {facturaAvisos.map((aviso) => (
+                      <p key={aviso} className="mt-1 flex items-start gap-1.5 text-xs font-semibold text-[var(--color-warning)]">
+                        <TriangleAlert size={14} className="mt-0.5 shrink-0" /> {aviso}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
                 <div>
                   <label className={labelClassName}>
                     ¿A quién se le paga? <span className="text-[var(--color-error)]">*</span>
@@ -1462,7 +1577,15 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       </div>
     </div>
     <VistaPreviaFormularioModal solicitud={borradorVista} esBorrador onClose={() => setBorradorVista(null)} />
-    <CreateProveedorModal isOpen={proveedorModalAbierto} onClose={() => setProveedorModalAbierto(false)} onCreated={proveedorCreado} />
+    <CreateProveedorModal
+      isOpen={proveedorModalAbierto}
+      onClose={() => {
+        setProveedorModalAbierto(false);
+        setProveedorInicial(null);
+      }}
+      onCreated={proveedorCreado}
+      inicial={proveedorInicial}
+    />
     </>
   );
 }

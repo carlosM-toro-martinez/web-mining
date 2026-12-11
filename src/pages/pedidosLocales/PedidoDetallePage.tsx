@@ -225,7 +225,7 @@ export function PedidoDetallePage() {
               <div className="flex items-start gap-3">
                 <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-container-high)] text-sm font-bold">{i + 1}</span>
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="font-semibold leading-snug">{l.descripcion}</p>
+                  <p className="font-semibold leading-snug">{l.descripcion}{l.esServicio ? <span className="ml-2 rounded bg-[var(--color-surface-container-highest)] px-1.5 py-0.5 align-middle text-[11px] font-bold uppercase tracking-wide text-[var(--color-on-surface-variant)]">Servicio</span> : null}</p>
                   <p className="text-sm">
                     <span className="text-lg font-bold">{cantidadTexto(l.cantidad)}</span> {l.unidad}
                     {l.producto ? <span className="text-xs text-[var(--color-on-surface-variant)]"> · {l.producto.codigo}</span> : null}

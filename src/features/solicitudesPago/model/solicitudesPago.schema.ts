@@ -209,6 +209,9 @@ export const solicitudPayloadSchema = z.object({
   cuenta: z.string().nullable().optional(),
   items: z.array(itemPayloadSchema).min(1, "Agrega al menos un ítem"),
   paraAlmacen: z.boolean().optional(),
+  // Si se creó leyendo una factura, queda registrada con su número
+  tipoDocumento: tipoDocumentoSolicitudSchema.nullable().optional(),
+  numeroFactura: z.string().nullable().optional(),
   guardarFirmantes: z.boolean().optional(),
   firmas: z
     .object({
