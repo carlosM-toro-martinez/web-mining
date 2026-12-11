@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, PackageCheck, Search } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
-import { SolicitudesPorLlegar } from "@/features/almacenSolicitudes/SolicitudesPorLlegar";
+import { SeguimientoPedidos } from "@/features/almacenSolicitudes/SeguimientoPedidos";
 import {
   useAnularCompraMutation,
   useCompraByIdQuery,
@@ -32,7 +32,6 @@ import {
 import { AnulacionesComprasPanel } from "@/features/compras/ui/AnulacionesComprasPanel";
 import { DocumentoCompraForm } from "@/features/compras/ui/DocumentoCompraForm";
 import { LineaTiempoCompra } from "@/features/compras/ui/LineaTiempoCompra";
-import { NuevoPedidoCompraForm } from "@/features/compras/ui/NuevoPedidoCompraForm";
 import { useProveedoresQuery } from "@/features/proveedores/hooks/useProveedores";
 import { ApiError } from "@/shared/api/core/apiError";
 import { AutocompleteSelect } from "@/shared/ui/AutocompleteSelect";
@@ -45,7 +44,7 @@ const inputClassName =
 const thClassName =
   "px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-[var(--color-on-surface-variant)]";
 
-type Pestana = "seguimiento" | "nuevo" | "anulaciones";
+type Pestana = "todos" | "seguimiento" | "anulaciones";
 type FiltroEstado = "" | "PENDIENTE" | "PARCIAL" | "COMPLETADO" | "ANULADA";
 type FiltroDocumento = "" | "FACTURA" | "RECIBO" | "SIN_DOCUMENTO" | "PENDIENTE";
 
@@ -353,7 +352,6 @@ function DetallePedido({
 // ── Pantalla ─────────────────────────────────────────────────────────────────
 export function PedidosCompraPage() {
   const { can } = usePermisos();
-  const canCreate = can("inventario.compras", "crear");
   const canDocumento = can("inventario.compras", "documento");
   const canAnular = can("inventario.compras", "anular");
   const canVerAnulaciones = can("inventario.compras", "ver_anulaciones");
@@ -363,7 +361,7 @@ export function PedidosCompraPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get("pedido") ?? "";
-  const [pestana, setPestana] = useState<Pestana>("seguimiento");
+  const [pestana, setPestana] = useState<Pestana>("todos");
 
   const periodoInicial = useMemo(() => rangoPeriodo("mes"), []);
   const [estado, setEstado] = useState<FiltroEstado>("");
@@ -444,8 +442,8 @@ export function PedidosCompraPage() {
   const cargandoResumen = resumenQuery.isLoading;
 
   const pestanas: Array<{ clave: Pestana; etiqueta: string; visible: boolean }> = [
-    { clave: "seguimiento", etiqueta: "Seguimiento", visible: true },
-    { clave: "nuevo", etiqueta: "Nuevo pedido", visible: canCreate },
+    { clave: "todos", etiqueta: "Todos los pedidos", visible: true },
+    { clave: "seguimiento", etiqueta: "Compras anteriores a proveedores", visible: true },
     { clave: "anulaciones", etiqueta: "Pedidos anulados", visible: canVerAnulaciones }
   ];
 
@@ -463,8 +461,8 @@ export function PedidosCompraPage() {
             <div>
               <h1 className="font-headline text-2xl font-extrabold sm:text-3xl">Pedidos de compra</h1>
               <p className="mt-2 max-w-2xl text-sm text-[var(--color-on-surface-variant)]">
-                Crea los pedidos a proveedores y sigue cada uno: si ya llegó, qué falta y si tiene factura o recibo.
-                Lo que llega a almacén se anota en Recepción.
+                Todos los pedidos aprobados, estén pagados o no: qué falta comprar, qué viene en camino y qué ya llegó.
+                Los pedidos nuevos se hacen desde Pedidos locales; lo que llega a almacén se anota en Recepción.
               </p>
             </div>
           </div>
@@ -502,20 +500,7 @@ export function PedidosCompraPage() {
 
       <AlertaPedidosIncompletos onSeleccionar={seleccionar} seleccionadoId={selectedId} />
 
-      <SolicitudesPorLlegar />
-
-      {pestana === "nuevo" ? (
-        <article className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-5">
-          <h2 className="mb-4 text-lg font-bold">Nuevo pedido de compra</h2>
-          <NuevoPedidoCompraForm
-            canCreate={canCreate}
-            onCreated={(id) => {
-              seleccionar(id);
-              setPestana("seguimiento");
-            }}
-          />
-        </article>
-      ) : null}
+      {pestana === "todos" ? <SeguimientoPedidos /> : null}
 
       {pestana === "anulaciones" && canVerAnulaciones ? (
         <article className="rounded-xl border border-[var(--color-error)]/25 bg-[var(--color-surface-container-low)] p-5">

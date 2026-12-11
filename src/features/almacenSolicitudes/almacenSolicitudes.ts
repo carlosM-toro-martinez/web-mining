@@ -172,3 +172,66 @@ export const useRecogidoMutation = () =>
 
 export const useDeshacerRecogidoMutation = () =>
   useAccionAlmacen((lineaId: string) => deleteRequest({ url: `${BASE}/recogidos/${lineaId}`, schema: z.object({ data: z.object({ id: z.string() }) }) }));
+
+// ── Seguimiento de todos los pedidos aprobados (pagados o no) ───────────────
+export const ETAPAS_SEGUIMIENTO = ["APROBADA", "EN_COMPRA", "EN_CAMINO", "EN_ALMACEN", "RECOGIDO"] as const;
+
+const filaSeguimientoSchema = z.object({
+  lineaId: z.string(),
+  pedidoId: z.string(),
+  pedidoNumero: z.number(),
+  empresa: z.enum(["MARTE", "EMUSA"]),
+  fecha: z.string(),
+  area: z.string(),
+  solicitante: z.string(),
+  descripcion: z.string(),
+  unidad: z.string().nullable().default(null),
+  cantidad: z.number(),
+  esServicio: z.boolean().default(false),
+  proveedor: z.string().nullable(),
+  etapa: z.enum(ETAPAS_SEGUIMIENTO),
+  enCompra: z.number(),
+  pagado: z.number(),
+  recibido: z.number(),
+  recogido: z.number(),
+  solicitudes: z.array(z.object({ id: z.string(), numero: z.number(), mes: z.number(), anio: z.number(), estado: z.string() }).passthrough()),
+  documentos: z.array(z.string()),
+  ultimaLlegada: z.string().nullable()
+});
+
+const seguimientoSchema = z.object({
+  data: z.array(filaSeguimientoSchema),
+  meta: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number() }),
+  conteos: z.object({ APROBADA: z.number(), EN_COMPRA: z.number(), EN_CAMINO: z.number(), EN_ALMACEN: z.number(), RECOGIDO: z.number(), TODAS: z.number() })
+});
+
+export type FilaSeguimiento = z.infer<typeof filaSeguimientoSchema>;
+export type EtapaSeguimiento = (typeof ETAPAS_SEGUIMIENTO)[number];
+
+export interface FiltrosSeguimiento {
+  q: string;
+  etapa: EtapaSeguimiento | "";
+  empresa: EmpresaAlmacen | "";
+  desde: string;
+  hasta: string;
+  page: number;
+}
+
+export function useSeguimientoPedidosQuery(f: FiltrosSeguimiento, enabled = true) {
+  const params = {
+    ...(f.q.trim() ? { q: f.q.trim() } : {}),
+    ...(f.etapa ? { etapa: f.etapa } : {}),
+    ...(f.empresa ? { empresa: f.empresa } : {}),
+    ...(f.desde ? { desde: f.desde } : {}),
+    ...(f.hasta ? { hasta: f.hasta } : {}),
+    page: f.page,
+    limit: 50
+  };
+  return useQuery({
+    queryKey: [...queryKeys.solicitudesPago.all, "seguimiento", params],
+    queryFn: () => getRequest({ url: `${BASE}/seguimiento`, config: { params }, schema: seguimientoSchema }),
+    enabled,
+    placeholderData: (anterior) => anterior,
+    refetchOnMount: "always"
+  });
+}

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, ClipboardList, PackageCheck, Search } from "lucide-react";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 import { RecepcionSolicitudesPanel } from "@/features/almacenSolicitudes/RecepcionSolicitudesPanel";
+import { SeguimientoPedidos } from "@/features/almacenSolicitudes/SeguimientoPedidos";
 import { useSolicitudesAlmacenQuery } from "@/features/almacenSolicitudes/almacenSolicitudes";
 import {
   useAnularCompraMutation,
@@ -56,7 +57,7 @@ function useValorRetrasado<T>(valor: T, ms = 350): T {
 }
 
 // ── Confirmar lo que llegó de un pedido ──────────────────────────────────────
-type Vista = "por_recibir" | "solicitudes" | "recibidas" | "anulaciones";
+type Vista = "todos" | "por_recibir" | "solicitudes" | "recibidas" | "anulaciones";
 
 function rangoDias(periodo: "30" | "90" | "todo") {
   if (periodo === "todo") return { fechaInicio: undefined, fechaFin: undefined };
@@ -453,7 +454,7 @@ export function RecepcionComprasPage() {
   const vistaParam = searchParams.get("vista");
   const porSolicitud = useSolicitudesAlmacenQuery("MARTE", false).data?.data.length ?? 0;
   const vista: Vista =
-    vistaParam === "solicitudes" ? "solicitudes" : vistaParam === "recibidas" ? "recibidas" : vistaParam === "anulaciones" && canVerAnulaciones ? "anulaciones" : "por_recibir";
+    vistaParam === "solicitudes" ? "solicitudes" : vistaParam === "recibidas" ? "recibidas" : vistaParam === "por_recibir" ? "por_recibir" : vistaParam === "anulaciones" && canVerAnulaciones ? "anulaciones" : "todos";
   const [periodo, setPeriodo] = useState<"30" | "90" | "todo">("30");
   const [proveedorId, setProveedorId] = useState("");
   const [busqueda, setBusqueda] = useState("");
@@ -484,7 +485,7 @@ export function RecepcionComprasPage() {
       proveedorId: proveedorId ? Number(proveedorId) : undefined,
       busqueda: busquedaRetrasada || undefined
     },
-    vista !== "anulaciones" && vista !== "solicitudes",
+    vista !== "anulaciones" && vista !== "solicitudes" && vista !== "todos",
     { refetchInterval: 60_000 }
   );
   const resumenQuery = useComprasResumenQuery({ page: 1, limit: 10 });
@@ -497,7 +498,7 @@ export function RecepcionComprasPage() {
     if (id) next.set("pedido", id);
     else next.delete("pedido");
     // Si el aviso de incompletos apunta a un pedido, hay que verlo en la vista "Por recibir"
-    if (id && (vista === "solicitudes" || vista === "anulaciones")) next.delete("vista");
+    if (id && (vista === "solicitudes" || vista === "anulaciones" || vista === "todos")) next.set("vista", "por_recibir");
     setSearchParams(next, { replace: true });
     if (id) {
       window.setTimeout(() => {
@@ -510,7 +511,7 @@ export function RecepcionComprasPage() {
 
   function cambiarVista(nueva: Vista) {
     const next = new URLSearchParams();
-    if (nueva !== "por_recibir") next.set("vista", nueva);
+    if (nueva !== "todos") next.set("vista", nueva);
     setSearchParams(next, { replace: true });
     setPage(1);
   }
@@ -529,8 +530,8 @@ export function RecepcionComprasPage() {
             <div>
               <h1 className="font-headline text-2xl font-extrabold sm:text-3xl">Recepción de compras</h1>
               <p className="mt-2 max-w-2xl text-sm text-[var(--color-on-surface-variant)]">
-                Anota lo que realmente llegó de cada pedido. Por ahora solo queda registrado (no mueve el stock). Si llega
-                solo una parte, el pedido queda incompleto y se avisa de inmediato.
+                Mira todos los pedidos aprobados (pagados o no) y en qué va cada uno. Cuando llegue algo, anótalo en
+                «Registrar llegada»: solo queda registrado (no mueve el stock) y, si llega incompleto, se avisa de inmediato.
               </p>
             </div>
           </div>
@@ -560,7 +561,7 @@ export function RecepcionComprasPage() {
           </div>
         </div>
 
-        <dl className="mt-6 grid grid-cols-2 gap-3 sm:max-w-md">
+        <dl className={`mt-6 grid grid-cols-2 gap-3 sm:max-w-md ${vista === "por_recibir" || vista === "recibidas" ? "" : "hidden"}`}>
           <div className="rounded-lg bg-[var(--color-surface-container-high)] px-4 py-3">
             <dt className="text-[11px] font-semibold text-[var(--color-on-surface-variant)]">Por recibir</dt>
             <dd className="font-headline text-2xl font-extrabold">{resumen ? resumen.estados.PENDIENTE : "–"}</dd>
@@ -573,9 +574,10 @@ export function RecepcionComprasPage() {
 
         <nav className="mt-6 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-[var(--color-border-soft)]" aria-label="Vistas de recepción">
           {[
-            { clave: "por_recibir" as const, etiqueta: "Por recibir", visible: true },
-            { clave: "solicitudes" as const, etiqueta: porSolicitud ? `De solicitudes de pago (${porSolicitud})` : "De solicitudes de pago", visible: true },
-            { clave: "recibidas" as const, etiqueta: "Ya recibidas", visible: true },
+            { clave: "todos" as const, etiqueta: "Todos los pedidos", visible: true },
+            { clave: "solicitudes" as const, etiqueta: porSolicitud ? `Registrar llegada (${porSolicitud})` : "Registrar llegada", visible: true },
+            { clave: "por_recibir" as const, etiqueta: "Compras antiguas por recibir", visible: true },
+            { clave: "recibidas" as const, etiqueta: "Compras antiguas recibidas", visible: true },
             { clave: "anulaciones" as const, etiqueta: "Compras recibidas anuladas", visible: canVerAnulaciones }
           ]
             .filter((item) => item.visible)
@@ -599,7 +601,9 @@ export function RecepcionComprasPage() {
 
       <AlertaPedidosIncompletos onSeleccionar={seleccionar} seleccionadoId={selectedId} />
 
-      {vista === "solicitudes" ? (
+      {vista === "todos" ? (
+        <SeguimientoPedidos />
+      ) : vista === "solicitudes" ? (
         <RecepcionSolicitudesPanel canRecibir={canRecibir} canDeshacer={canAnular} />
       ) : vista === "anulaciones" ? (
         <article className="rounded-xl border border-[var(--color-error)]/25 bg-[var(--color-surface-container-low)] p-5">
