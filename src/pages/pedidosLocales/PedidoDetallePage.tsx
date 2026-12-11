@@ -33,9 +33,11 @@ export function PedidoDetallePage() {
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
   const [aCerrar, setACerrar] = useState<LineaPedido | null>(null);
   const [motivoCierre, setMotivoCierre] = useState("");
+  const [cerrarTodo, setCerrarTodo] = useState(false);
 
   const revisar = useAccionPedido((v: { id: string; lineas: Parameters<typeof pedidosApi.revisar>[1] }) => pedidosApi.revisar(v.id, v.lineas));
   const cancelar = useAccionPedido((pid: string) => pedidosApi.cancelar(pid));
+  const cerrarPedido = useAccionPedido((v: { id: string; motivo: string }) => pedidosApi.cerrarPedido(v.id, v.motivo));
   const cerrar = useAccionPedido((v: { lineaId: string; motivo: string }) => pedidosApi.cerrarLinea(v.lineaId, v.motivo));
 
   const pendientes = useMemo(() => (p ? p.lineas.filter((l) => l.estado === "PENDIENTE") : []), [p]);
@@ -54,6 +56,7 @@ export function PedidoDetallePage() {
     );
   }
 
+  const hayPorCerrar = puedeAprobar && p.estado !== "CANCELADO" && p.lineas.some((l) => l.estado === "APROBADA" && (l.seguimiento?.porComprar ?? 1) > 0);
   const aspecto = aspectoPedido(p);
   const esMio = p.solicitante.id === user?.id;
 
@@ -120,6 +123,36 @@ export function PedidoDetallePage() {
       </ConfirmDialog>
 
       <ConfirmDialog
+        open={cerrarTodo}
+        title="¿Anular lo que falta comprar?"
+        tone="danger"
+        confirmLabel="Sí, anular"
+        cancelLabel="No"
+        confirmDisabled={motivoCierre.trim().length < 3}
+        isLoading={cerrarPedido.isPending}
+        onCancel={() => setCerrarTodo(false)}
+        onConfirm={() =>
+          cerrarPedido.mutate(
+            { id: p.id, motivo: motivoCierre.trim() },
+            {
+              onSuccess: () => {
+                recordarMotivo("CIERRE", motivoCierre);
+                setCerrarTodo(false);
+                showSuccess("Listo. Se le avisó a quien pidió.");
+              },
+              onError: (e) => showError(mensajeDeError(e, "No se pudo anular."))
+            }
+          )
+        }
+      >
+        <p className="mb-2">
+          Se anula todo lo aprobado que todavía no se compró. Lo que ya está en una solicitud de pago o ya se compró se queda. Esto no se puede deshacer.
+          Escribe el motivo; quien pidió lo verá.
+        </p>
+        <MotivoSugerido tipo="CIERRE" value={motivoCierre} onChange={setMotivoCierre} autoFocus placeholder="Elige un motivo o escribe el tuyo" />
+      </ConfirmDialog>
+
+      <ConfirmDialog
         open={aCerrar != null}
         title="¿No se comprará?"
         tone="danger"
@@ -160,6 +193,18 @@ export function PedidoDetallePage() {
             {p.area.nombre} · {p.solicitante.nombre}
           </p>
         </div>
+        {hayPorCerrar ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMotivoCierre("");
+              setCerrarTodo(true);
+            }}
+            className="flex items-center gap-1.5 rounded-xl border border-[var(--color-error)]/50 px-3 py-2 text-sm font-semibold text-[var(--color-error)] hover:bg-[var(--color-surface-container)]"
+          >
+            <Ban size={16} /> Anular lo que falta
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => descargarPedidoPdf(p)}

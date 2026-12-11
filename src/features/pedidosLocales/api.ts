@@ -206,6 +206,8 @@ export const pedidosApi = {
       schema: dato(z.array(lineaPorComprarSchema)),
       config: { params: { empresa, ...(excluirSolicitudId ? { excluirSolicitudId } : {}), ...(paraCotizar ? { paraCotizar: "1" } : {}) } }
     }).then((r) => r.data),
+  cerrarPedido: (id: string, motivo: string) =>
+    postRequest({ url: `${BASE}/${id}/cerrar`, body: { motivo }, schema: dato(pedidoSchema) }).then((r) => r.data),
   cerrarLinea: (lineaId: string, motivo: string) =>
     postRequest({ url: `${BASE}/lineas/${lineaId}/cerrar`, body: { motivo }, schema: dato(pedidoSchema) }).then((r) => r.data)
 };
