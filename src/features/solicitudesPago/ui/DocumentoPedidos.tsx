@@ -2,7 +2,10 @@
 // locales aprobados: se eligen las líneas que paga ese documento y, por cada una,
 // cuánto se compra y cuánto cuesta.
 import { useMemo, useState } from "react";
-import { ClipboardList, Plus, Search, Trash2, X } from "lucide-react";
+import { ClipboardList, FileText, Plus, Search, Trash2, TriangleAlert, X } from "lucide-react";
+import { leerFactura } from "@/features/solicitudesPago/lib/leerFactura";
+import { ponerPreciosDeFactura } from "@/features/solicitudesPago/lib/preciosDeFactura";
+import { useToast } from "@/shared/ui/toast/ToastProvider";
 import type { LineaPorComprar } from "@/features/pedidosLocales/api";
 import { formatBs } from "@/features/solicitudesPago/lib/etiquetas";
 
@@ -58,6 +61,8 @@ interface Props {
   errorCarga: boolean;
   // Proveedor elegido como beneficiario: lo aprobado para él sale primero
   proveedorId?: number | null;
+  // Se subió la factura de este documento: avisa su número para registrarla con la solicitud
+  onFactura?: (numero: string | null) => void;
 }
 
 export function DocumentoPedidos({
@@ -73,8 +78,12 @@ export function DocumentoPedidos({
   libreDe,
   cargando,
   errorCarga,
-  proveedorId = null
+  proveedorId = null,
+  onFactura
 }: Props) {
+  const { showError, showSuccess } = useToast();
+  const [leyendo, setLeyendo] = useState<string | null>(null);
+  const [avisos, setAvisos] = useState<string[]>([]);
   const [eligiendo, setEligiendo] = useState(lineas.length === 0);
   const [buscar, setBuscar] = useState("");
 
@@ -105,6 +114,35 @@ export function DocumentoPedidos({
         monto: ""
       }
     ]);
+
+  // Sube la factura del proveedor y pone el precio de cada cosa que reconoce; el resto se escribe a mano
+  async function subirFactura(archivo: File) {
+    setLeyendo("Abriendo la factura…");
+    setAvisos([]);
+    try {
+      const factura = await leerFactura(archivo, setLeyendo);
+      const { precios, sinPareja } = ponerPreciosDeFactura(
+        factura,
+        lineas.map((l) => ({ id: l.pedidoLineaId, descripcion: l.descripcion, cantidad: aNumero(l.cantidad) }))
+      );
+      const porId = new Map(precios.map((p) => [p.lineaId, p]));
+      onLineas(lineas.map((l) => (porId.has(l.pedidoLineaId) ? { ...l, monto: String(porId.get(l.pedidoLineaId)!.monto) } : l)));
+      if (factura.numero && !documento.trim()) onDocumento(factura.numero);
+      onFactura?.(factura.numero);
+      const nuevos: string[] = [];
+      const sinPrecio = lineas.length - precios.length;
+      if (sinPrecio > 0) nuevos.push(`${sinPrecio} ${sinPrecio === 1 ? "cosa no se encontró" : "cosas no se encontraron"} en la factura: escribe su precio a mano.`);
+      if (sinPareja.length > 0) nuevos.push(`En la factura sobran: ${sinPareja.map((r) => r.descripcion).join(", ")}.`);
+      for (const p of precios) if (Math.abs(p.renglon.cantidad - aNumero(lineas.find((l) => l.pedidoLineaId === p.lineaId)?.cantidad ?? "0")) > 0.0001) nuevos.push(`«${p.renglon.descripcion}»: la factura dice ${cant(p.renglon.cantidad)} y aquí se compra otra cantidad. Revisa.`);
+      nuevos.push(...factura.avisos);
+      setAvisos(nuevos);
+      showSuccess(`Factura${factura.numero ? ` ${factura.numero}` : ""}: ${precios.length} de ${lineas.length} precios puestos. Revísalos.`);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "No se pudo leer la factura.");
+    } finally {
+      setLeyendo(null);
+    }
+  }
 
   const cambiar = (i: number, cambio: Partial<LineaDocumento>) => onLineas(lineas.map((l, j) => (j === i ? { ...l, ...cambio } : l)));
   const subtotal = totalDocumento(lineas);
@@ -271,6 +309,32 @@ export function DocumentoPedidos({
           <Plus size={14} /> Agregar más cosas aprobadas a este documento
         </button>
       )}
+
+      {lineas.length > 0 ? (
+        <div className="space-y-1">
+          <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--color-primary)] hover:bg-[var(--color-primary)]/10 ${leyendo ? "pointer-events-none opacity-60" : ""}`}>
+            <FileText size={14} /> {leyendo ? "Leyendo…" : "Subir la factura y poner los precios"}
+            <input
+              type="file"
+              accept="application/pdf,image/*"
+              className="sr-only"
+              data-testid="factura-de-documento"
+              disabled={Boolean(leyendo)}
+              onChange={(e) => {
+                const archivo = e.target.files?.[0];
+                e.target.value = "";
+                if (archivo) void subirFactura(archivo);
+              }}
+            />
+          </label>
+          {leyendo ? <p className="text-xs font-semibold text-[var(--color-on-surface-variant)]">{leyendo}</p> : null}
+          {avisos.map((aviso) => (
+            <p key={aviso} className="flex items-start gap-1.5 text-xs font-semibold text-[var(--color-warning)]">
+              <TriangleAlert size={14} className="mt-0.5 shrink-0" /> {aviso}
+            </p>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         <div className="sm:col-span-3">

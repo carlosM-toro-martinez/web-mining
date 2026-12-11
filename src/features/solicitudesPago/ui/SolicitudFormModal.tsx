@@ -40,6 +40,8 @@ interface ItemForm {
   documento: string;
   lineas: LineaDocumento[];
   renglones: RenglonFactura[];
+  // Un documento de pedidos al que se le subió su factura
+  conFactura?: boolean;
   // PRODUCTO: se elige un producto del almacén. MANUAL: servicio u otro, se escribe a mano.
   modo: "PRODUCTO" | "MANUAL";
   productoTexto: string;
@@ -235,7 +237,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   const hayFacturas = items.some((item) => item.tipo === "FACTURA");
   // Con documentos o facturas, los números de ítem corren seguidos (1-7, 8-13…)
   const numeraSeguido = hayDocumentos || hayFacturas;
-  const numerosFactura = [...new Set(items.filter((i) => i.tipo === "FACTURA").map((i) => i.documento.trim()).filter(Boolean))];
+  const numerosFactura = [...new Set(items.filter((i) => i.tipo === "FACTURA" || i.conFactura).map((i) => i.documento.trim()).filter(Boolean))];
   // Lo aprobado para el proveedor elegido que todavía no está en ningún documento de esta solicitud
   const delProveedor = useMemo(() => {
     if (!proveedorId) return [];
@@ -1361,6 +1363,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
                           cargando={porComprar.isLoading}
                           errorCarga={porComprar.isError}
                           proveedorId={proveedorId}
+                          onFactura={() => cambiarItem(indice, { conFactura: true })}
                         />
                       );
                     }
