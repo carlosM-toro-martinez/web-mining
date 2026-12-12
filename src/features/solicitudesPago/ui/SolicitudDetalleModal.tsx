@@ -213,7 +213,7 @@ export function SolicitudDetalleModal({ id, onClose, onEditar }: Props) {
                                 <li key={a.id}>
                                   {a.pedidoLinea.descripcion}: {a.cantidad} {a.pedidoLinea.unidad} · {a.montoBs.toFixed(2)} Bs ·{" "}
                                   <span className="whitespace-nowrap">
-                                    Pedido N° {String(a.pedidoLinea.pedido.numero).padStart(4, "0")} ({a.pedidoLinea.pedido.area.nombre})
+                                    Pedido {a.pedidoLinea.pedido.codigo} ({a.pedidoLinea.pedido.area.nombre})
                                   </span>
                                 </li>
                               ))}

@@ -2,7 +2,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { Pedido } from "@/features/pedidosLocales/api";
-import { cantidadTexto, fechaHora, fechaLarga, numeroPedido } from "@/features/pedidosLocales/ui";
+import { cantidadTexto, fechaHora, fechaLarga } from "@/features/pedidosLocales/ui";
 
 const ESTADO: Record<string, string> = {
   PENDIENTE: "Por aprobar",
@@ -24,7 +24,7 @@ export function descargarPedidoPdf(p: Pedido) {
   doc.setFontSize(20);
   doc.text("PEDIDO LOCAL", ancho / 2, 36, { align: "center" });
   doc.setFontSize(12);
-  doc.text(numeroPedido(p.numero), ancho - margen, 22, { align: "right" });
+  doc.text(p.codigo, ancho - margen, 22, { align: "right" });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
@@ -89,5 +89,5 @@ export function descargarPedidoPdf(p: Pedido) {
     if (c.nombre) doc.text(c.nombre, c.x, y + 10, { align: "center" });
   }
 
-  doc.save(`pedido-local-${String(p.numero).padStart(4, "0")}.pdf`);
+  doc.save(`pedido-local-${p.codigo.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`);
 }

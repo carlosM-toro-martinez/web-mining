@@ -173,7 +173,6 @@ export function dia(iso: string) {
   return new Intl.DateTimeFormat("es-BO", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00Z`));
 }
 
-export const numeroPedido = (n: number) => `N° ${String(n).padStart(4, "0")}`;
 
 export function cantidadTexto(n: number) {
   return Number.isInteger(n) ? String(n) : n.toLocaleString("es-BO", { maximumFractionDigits: 2 });

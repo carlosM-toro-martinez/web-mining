@@ -102,6 +102,27 @@ export function TareasAreasPage() {
                     {a.miembros.length} {a.miembros.length === 1 ? "trabajador" : "trabajadores"}
                     {a.activo ? "" : " · Inactiva"}
                   </p>
+                  <label className="mt-1 flex items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
+                    Sigla de sus pedidos
+                    <input
+                      key={a.codigo ?? ""}
+                      defaultValue={a.codigo ?? ""}
+                      maxLength={6}
+                      aria-label={`Sigla de ${a.nombre}`}
+                      onBlur={(e) => {
+                        const valor = e.target.value.trim().toUpperCase();
+                        if (!valor || valor === (a.codigo ?? "")) return;
+                        actualizar.mutate(
+                          { id: a.id, body: { codigo: valor } },
+                          {
+                            onSuccess: () => showSuccess(`Los pedidos de ${a.nombre} ahora se ven como ${valor} n/fecha`),
+                            onError: (err) => error(err, "No se pudo cambiar la sigla.")
+                          }
+                        );
+                      }}
+                      className="w-20 rounded-md border border-[var(--color-border-soft)] bg-[var(--color-surface-container-lowest)] px-2 py-1 text-sm font-bold uppercase text-[var(--color-on-surface)]"
+                    />
+                  </label>
                 </div>
                 <button
                   type="button"

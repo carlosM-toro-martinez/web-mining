@@ -84,7 +84,7 @@ export function PedidoFormPage() {
       setEmpresa(p.empresa);
       setNota(p.nota ?? "");
       setVerNota(Boolean(p.nota));
-      setLineas(p.lineas.map((l) => ({ clave: claveLinea(), productoId: l.producto?.id ?? null, codigo: l.producto?.codigo ?? null, descripcion: l.descripcion, unidad: l.unidad, cantidad: l.cantidad, esServicio: l.esServicio })));
+      setLineas(p.lineas.map((l) => ({ clave: claveLinea(), productoId: l.producto?.id ?? null, codigo: l.producto?.codigo ?? null, descripcion: l.descripcion, unidad: l.unidad, cantidad: l.cantidad, esServicio: l.esServicio, ...(l.proveedorSugerido ? { proveedorSugerido: l.proveedorSugerido } : {}), ...(l.precioSugerido ? { precioSugerido: l.precioSugerido } : {}) })));
       setCargado(true);
     } else if (modo === "local") {
       void pedidosDb.cola.get(localId!).then((item) => {
@@ -181,6 +181,8 @@ export function PedidoFormPage() {
       unidad: l.unidad.trim(),
       cantidad: redondear(l.cantidad),
       ...(l.esServicio ? { esServicio: true } : {}),
+      ...(l.proveedorSugerido?.trim() ? { proveedorSugerido: l.proveedorSugerido.trim() } : {}),
+      ...(l.precioSugerido && l.precioSugerido > 0 ? { precioSugerido: l.precioSugerido } : {}),
       ...(puedeSugerir && l.proveedorId ? { proveedorId: l.proveedorId } : {})
     }));
     setEnviando(true);
@@ -438,6 +440,36 @@ export function PedidoFormPage() {
                 <input type="checkbox" checked={Boolean(l.esServicio)} onChange={(e) => cambiar(l.clave, { esServicio: e.target.checked })} className="h-5 w-5" />
                 Es un servicio <span className="text-xs">(no llega nada a almacén)</span>
               </label>
+              <details className="mt-3 rounded-xl bg-[var(--color-surface-container)] px-3 py-2 text-sm" open={Boolean(l.proveedorSugerido || l.precioSugerido)}>
+                <summary className="cursor-pointer font-semibold text-[var(--color-on-surface-variant)]">¿Ya sabes dónde comprarlo o cuánto cuesta? (opcional)</summary>
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {puedeSugerir ? null : (
+                    <label className="space-y-1">
+                      <span className="text-xs font-semibold text-[var(--color-on-surface-variant)]">Proveedor o tienda</span>
+                      <input
+                        value={l.proveedorSugerido ?? ""}
+                        onChange={(e) => cambiar(l.clave, { proveedorSugerido: e.target.value })}
+                        maxLength={120}
+                        placeholder="Ej.: Ferretería Andina"
+                        className="w-full rounded-lg border border-[var(--color-outline-variant)] bg-transparent px-2 py-2 outline-none focus:border-[var(--color-primary)]"
+                      />
+                    </label>
+                  )}
+                  <label className="space-y-1">
+                    <span className="text-xs font-semibold text-[var(--color-on-surface-variant)]">Precio por unidad (Bs)</span>
+                    <input
+                      inputMode="decimal"
+                      value={l.precioSugerido ? String(l.precioSugerido) : ""}
+                      onChange={(e) => {
+                        const v = Number(e.target.value.replace(",", "."));
+                        cambiar(l.clave, { precioSugerido: Number.isFinite(v) && v > 0 ? v : undefined });
+                      }}
+                      placeholder="Ej.: 35.50"
+                      className="w-full rounded-lg border border-[var(--color-outline-variant)] bg-transparent px-2 py-2 outline-none focus:border-[var(--color-primary)]"
+                    />
+                  </label>
+                </div>
+              </details>
               {puedeSugerir && modo !== "servidor" ? (
                 <div className="mt-3 space-y-1">
                   <ElegirProveedor

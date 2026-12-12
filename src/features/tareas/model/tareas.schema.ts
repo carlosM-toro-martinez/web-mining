@@ -172,6 +172,8 @@ export type ResumenTareas = z.infer<typeof resumenSchema>;
 export const areaSchema = z.object({
   id: z.number(),
   nombre: z.string(),
+  // Sigla con que se codifican sus pedidos (SIS 1/11-12-2026)
+  codigo: z.string().nullable().default(null),
   activo: z.boolean(),
   jefe: z.object({ id: z.number(), nombre: z.string(), email: z.string().optional() }).nullable(),
   miembros: z.array(z.object({ id: z.number(), nombre: z.string(), role: z.string() }))

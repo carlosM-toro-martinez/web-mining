@@ -5,7 +5,7 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 import type { EmpresaPedido, Pedido, Vista } from "@/features/pedidosLocales/api";
 import { useCatalogoPedidos, useContextoPedidos, useListaPedidos } from "@/features/pedidosLocales/hooks";
 import { leerGuardado, enviarPendientesAhora, quitarDeCola, useColaPedidos, useEnLinea, type PedidoEnCola } from "@/features/pedidosLocales/offline";
-import { ASPECTO_PEDIDO, Chip, FiltroEmpresa, InsigniaEmpresa, aspectoLinea, aspectoPedido, cantidadTexto, cuando, numeroPedido, type Aspecto } from "@/features/pedidosLocales/ui";
+import { ASPECTO_PEDIDO, Chip, FiltroEmpresa, InsigniaEmpresa, aspectoLinea, aspectoPedido, cantidadTexto, cuando, type Aspecto } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
@@ -311,7 +311,7 @@ function TarjetaPedido({ pedido: p, mostrarQuien }: { pedido: Pedido; mostrarQui
         <span className="text-xs text-[var(--color-on-surface-variant)]">{cuando(p.creadoEn)}</span>
       </div>
       <p className="mt-2 font-semibold">
-        {numeroPedido(p.numero)} · {p.area.nombre} <InsigniaEmpresa empresa={p.empresa} />
+        {p.codigo} · {p.area.nombre} <InsigniaEmpresa empresa={p.empresa} />
         {mostrarQuien ? <span className="font-normal text-[var(--color-on-surface-variant)]"> · {p.solicitante.nombre}</span> : null}
       </p>
       <p className="mt-1 text-sm text-[var(--color-on-surface-variant)]">

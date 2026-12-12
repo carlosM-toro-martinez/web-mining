@@ -14,6 +14,7 @@ export interface LineaDocumento {
   descripcion: string;
   unidad: string;
   pedidoNumero: number;
+  pedidoCodigo: string;
   area: string;
   solicitante: string;
   cantidad: string;
@@ -30,7 +31,6 @@ export const aNumero = (texto: string) => {
   return Number.isFinite(valor) ? valor : 0;
 };
 
-const numeroPedido = (n: number) => `N° ${String(n).padStart(4, "0")}`;
 const cant = (n: number) => (Number.isInteger(n) ? String(n) : n.toLocaleString("es-BO", { maximumFractionDigits: 2 }));
 const normalizar = (t: string) =>
   t
@@ -93,7 +93,7 @@ export function DocumentoPedidos({
     const lista = disponibles.filter((d) => {
       if (enEste.has(d.id) || libreDe(d.id) <= 0) return false;
       if (!q) return true;
-      const texto = normalizar(`${d.descripcion} ${d.pedido.area.nombre} ${d.pedido.solicitante.nombre} ${d.proveedor?.nombre ?? ""} ${d.pedido.numero} ${d.producto?.codigo ?? ""}`);
+      const texto = normalizar(`${d.descripcion} ${d.pedido.area.nombre} ${d.pedido.solicitante.nombre} ${d.proveedor?.nombre ?? ""} ${d.pedido.numero} ${d.pedido.codigo} ${d.producto?.codigo ?? ""}`);
       return q.split(/\s+/).every((p) => texto.includes(p));
     });
     // Lo que se aprobó para el proveedor de esta solicitud va primero
@@ -108,6 +108,7 @@ export function DocumentoPedidos({
         descripcion: d.descripcion,
         unidad: d.unidad,
         pedidoNumero: d.pedido.numero,
+        pedidoCodigo: d.pedido.codigo,
         area: d.pedido.area.nombre,
         solicitante: d.pedido.solicitante.nombre,
         cantidad: cant(libreDe(d.id)),
@@ -189,7 +190,7 @@ export function DocumentoPedidos({
                 <div className="col-span-12 min-w-0 sm:col-span-6">
                   <p className="text-sm font-semibold leading-snug">{l.descripcion}</p>
                   <p className="text-xs text-[var(--color-on-surface-variant)]">
-                    Pedido {numeroPedido(l.pedidoNumero)} · {l.area} · {l.solicitante}
+                    Pedido {l.pedidoCodigo} · {l.area} · {l.solicitante}
                   </p>
                 </div>
                 <div className="col-span-5 sm:col-span-3">
@@ -286,12 +287,14 @@ export function DocumentoPedidos({
                       {d.descripcion} <span className="font-normal text-[var(--color-on-surface-variant)]">· faltan {cant(libreDe(d.id))} {d.unidad}</span>
                     </span>
                     <span className="block text-xs text-[var(--color-on-surface-variant)]">
-                      Pedido {numeroPedido(d.pedido.numero)} · {d.pedido.area.nombre} · {d.pedido.solicitante.nombre}
+                      Pedido {d.pedido.codigo} · {d.pedido.area.nombre} · {d.pedido.solicitante.nombre}
                       {d.proveedor ? (
                         <span className={proveedorId && d.proveedor.id === proveedorId ? "font-bold text-[var(--color-success)]" : ""}>
                           {` · Comprar a: ${d.proveedor.nombre}${proveedorId && d.proveedor.id === proveedorId ? " (este proveedor)" : ""}`}
                         </span>
                       ) : null}
+                      {!d.proveedor && d.proveedorSugerido ? ` · Pidió con: ${d.proveedorSugerido}` : ""}
+                      {d.precioSugerido ? ` · Bs ${d.precioSugerido} c/u (referencia)` : ""}
                       {d.comprado > 0 ? ` · ya se compró ${cant(d.comprado)} de ${cant(d.aprobada)}` : ""}
                     </span>
                   </span>

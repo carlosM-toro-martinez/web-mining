@@ -53,6 +53,8 @@ export type EmpresaPedido = z.infer<typeof empresaPedidoSchema>;
 export const pedidoSchema = z.object({
   id: z.string(),
   numero: z.number(),
+  // Como se ve el pedido: «SIS 1/11-12-2026» (sigla del área, número del área y fecha)
+  codigo: z.string(),
   clienteId: z.string(),
   empresa: empresaPedidoSchema.default("MARTE"),
   area: z.object({ id: z.number(), nombre: z.string() }),
@@ -80,6 +82,9 @@ export const pedidoSchema = z.object({
       revisadoAt: z.string().nullable(),
       proveedor: z.object({ id: z.number(), nombre: z.string() }).nullable().default(null),
       esServicio: z.boolean().default(false),
+      // Lo que quien pidió ya sabía: a quién comprarle y a cuánto la unidad (referencia)
+      proveedorSugerido: z.string().nullable().default(null),
+      precioSugerido: z.number().nullable().default(null),
       seguimiento: seguimientoSchema.nullable().default(null)
     })
   )
@@ -96,6 +101,9 @@ export interface LineaNueva {
   proveedorId?: number | null;
   // Un servicio no llega a almacén: queda completo al pagarse
   esServicio?: boolean;
+  // Lo que quien pide ya sabe: a quién comprarle y cuánto cuesta cada unidad (solo de referencia)
+  proveedorSugerido?: string;
+  precioSugerido?: number;
 }
 
 export interface CrearPedidoPayload {
@@ -129,9 +137,12 @@ export const lineaPorComprarSchema = z.object({
   aprobada: z.number(),
   comprado: z.number(),
   libre: z.number(),
+  proveedorSugerido: z.string().nullable().default(null),
+  precioSugerido: z.number().nullable().default(null),
   pedido: z.object({
     id: z.string(),
     numero: z.number(),
+    codigo: z.string(),
     creadoEn: z.string(),
     area: z.object({ id: z.number(), nombre: z.string() }),
     solicitante: personaSchema

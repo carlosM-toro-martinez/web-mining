@@ -112,7 +112,7 @@ export function useActualizarAreaMutation() {
   const invalidar = useInvalidarTareas();
   return useMutation({
     retry: false,
-    mutationFn: ({ id, body }: { id: number; body: { nombre?: string; jefeId?: number | null; activo?: boolean } }) =>
+    mutationFn: ({ id, body }: { id: number; body: { nombre?: string; codigo?: string; jefeId?: number | null; activo?: boolean } }) =>
       api.actualizarArea(id, body),
     onSuccess: invalidar
   });

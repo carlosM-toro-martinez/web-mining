@@ -34,6 +34,7 @@ export const itemSolicitudSchema = z.object({
           pedido: z.object({
             id: z.string(),
             numero: z.number(),
+            codigo: z.string().default(""),
             area: z.object({ nombre: z.string() }),
             solicitante: z.object({ nombre: z.string() })
           })

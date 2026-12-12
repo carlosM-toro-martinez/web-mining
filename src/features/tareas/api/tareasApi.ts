@@ -75,7 +75,7 @@ export const getUsuariosAreas = () => getRequest({ url: t.areasUsuarios, schema:
 export const crearArea = (body: { nombre: string; jefeId?: number | null }) =>
   postRequest({ url: t.areas, body, schema: okResponseSchema });
 
-export const actualizarArea = (id: number, body: { nombre?: string; jefeId?: number | null; activo?: boolean }) =>
+export const actualizarArea = (id: number, body: { nombre?: string; codigo?: string; jefeId?: number | null; activo?: boolean }) =>
   patchRequest({ url: t.areaById(id), body, schema: okResponseSchema });
 
 export const eliminarArea = (id: number) => deleteRequest({ url: t.areaById(id), schema: okResponseSchema });

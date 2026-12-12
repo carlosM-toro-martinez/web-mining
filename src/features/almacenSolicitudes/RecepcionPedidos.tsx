@@ -25,7 +25,6 @@ const suave = "text-xs text-[var(--color-on-surface-variant)]";
 const bs = (n: number) => `Bs ${n.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-BO", { timeZone: "UTC" });
 const cant = (n: number) => (Number.isInteger(n) ? String(n) : n.toLocaleString("es-BO", { maximumFractionDigits: 2 }));
-const numeroPedido = (n: number) => `N° ${String(n).padStart(4, "0")}`;
 const aNumero = (texto: string) => Number(texto.replace(",", ".")) || 0;
 const redondear = (n: number) => Math.round(n * 100) / 100;
 const hoyIso = () => new Date().toLocaleDateString("en-CA");
@@ -34,7 +33,7 @@ const nuevoId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 function Pedido({ linea }: { linea: LineaPedidoAlmacen }) {
   return (
     <span className={suave}>
-      Pedido {numeroPedido(linea.pedido.numero)} · {linea.pedido.area} · {linea.pedido.solicitante}
+      Pedido {linea.pedido.codigo} · {linea.pedido.area} · {linea.pedido.solicitante}
     </span>
   );
 }
@@ -291,7 +290,7 @@ export function RecepcionPedidos({ solicitud, canRecibir, canDeshacer }: { solic
                     <div key={l.id ?? i} className="text-[var(--color-on-surface-variant)]">
                       <p>
                         {cant(l.cantidad)} {l.unidad ?? ""} · {l.descripcion} · {bs(l.montoBs)}
-                        {linea ? ` · Pedido ${numeroPedido(linea.pedido.numero)} (${linea.pedido.area})` : ""}
+                        {linea ? ` · Pedido ${linea.pedido.codigo} (${linea.pedido.area})` : ""}
                       </p>
                       {l.recogidoAt ? (
                         <p className="flex flex-wrap items-center gap-2 text-[var(--color-success)]">

@@ -31,7 +31,7 @@ export function SolicitudesPorLlegar() {
                 {s.lineasPedido.filter((l) => l.pendiente > 0).map((l) => (
                   <p key={l.id}>
                     {l.pendiente} {l.unidad} × {l.descripcion}{" "}
-                    <span className="text-[var(--color-on-surface-variant)]">(pedido local N° {String(l.pedido.numero).padStart(4, "0")} · {l.pedido.area})</span>
+                    <span className="text-[var(--color-on-surface-variant)]">(pedido local {l.pedido.codigo} · {l.pedido.area})</span>
                   </p>
                 ))}
                 {s.porRecoger > 0 ? <p className="font-semibold text-[var(--color-warning)]">Hay {s.porRecoger} llegada(s) por entregar al área.</p> : null}

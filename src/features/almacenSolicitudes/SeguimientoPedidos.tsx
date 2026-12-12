@@ -7,7 +7,7 @@ import {
   type EtapaSeguimiento,
   type FiltrosSeguimiento
 } from "@/features/almacenSolicitudes/almacenSolicitudes";
-import { ASPECTO_ETAPA, Chip, InsigniaEmpresa, cantidadTexto, dia, fechaHora, numeroPedido } from "@/features/pedidosLocales/ui";
+import { ASPECTO_ETAPA, Chip, InsigniaEmpresa, cantidadTexto, dia, fechaHora } from "@/features/pedidosLocales/ui";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
 
 // Borde de color a la izquierda de cada fila: se ve de lejos en qué va cada cosa
@@ -165,7 +165,7 @@ export function SeguimientoPedidos() {
                 <tr key={f.lineaId} className={`border-t border-l-4 border-t-[var(--color-border-soft)] align-top ${BORDE[f.etapa]}`}>
                   <td className="px-3 py-2.5">
                     <Link to={`/pedidos-locales/${f.pedidoId}`} className="whitespace-nowrap font-bold text-[var(--color-primary)] hover:underline">
-                      {numeroPedido(f.pedidoNumero)}
+                      {f.pedidoCodigo}
                     </Link>
                     <div className="flex items-center gap-1.5 text-xs text-[var(--color-on-surface-variant)]">
                       {dia(f.fecha)} <InsigniaEmpresa empresa={f.empresa} />
@@ -182,7 +182,7 @@ export function SeguimientoPedidos() {
                     <div>{f.solicitante}</div>
                     <div className="text-xs text-[var(--color-on-surface-variant)]">{f.area}</div>
                   </td>
-                  <td className="px-3 py-2.5">{f.proveedor ?? <span className="text-[var(--color-on-surface-variant)]">Sin definir</span>}</td>
+                  <td className="px-3 py-2.5">{f.proveedor ?? (f.proveedorSugerido ? <span className="text-[var(--color-tertiary)]">{f.proveedorSugerido} <span className="text-xs">(sugerido)</span></span> : <span className="text-[var(--color-on-surface-variant)]">Sin definir</span>)}</td>
                   <td className="px-3 py-2.5">
                     <Chip aspecto={f.etapa === "APROBADA" ? { ...ASPECTO_ETAPA.APROBADA, etiqueta: "Falta comprar" } : ASPECTO_ETAPA[f.etapa]} />
                     {f.etapa === "EN_COMPRA" || f.etapa === "EN_CAMINO" ? (

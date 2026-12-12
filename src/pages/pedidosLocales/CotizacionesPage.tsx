@@ -7,7 +7,7 @@ import { pedidosApi, type Cotizacion, type EmpresaPedido } from "@/features/pedi
 import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
 import { codigoCotizacion, descargarCotizacionPdf } from "@/features/pedidosLocales/cotizacionPdf";
 import { descargarCotizacionExcel } from "@/features/pedidosLocales/cotizacionExcel";
-import { FiltroEmpresa, cantidadTexto, cuando, numeroPedido } from "@/features/pedidosLocales/ui";
+import { FiltroEmpresa, cantidadTexto, cuando } from "@/features/pedidosLocales/ui";
 import { useContextoPedidos } from "@/features/pedidosLocales/hooks";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
@@ -63,7 +63,7 @@ export function CotizacionesPage() {
 
   const visibles = useMemo(() => {
     const q = normalizar(buscar.trim());
-    const lista = lineas.filter((l) => !q || q.split(/\s+/).every((p) => normalizar(`${l.descripcion} ${l.pedido.area.nombre} ${l.pedido.solicitante.nombre} ${l.proveedor?.nombre ?? ""} ${l.pedido.numero}`).includes(p)));
+    const lista = lineas.filter((l) => !q || q.split(/\s+/).every((p) => normalizar(`${l.descripcion} ${l.pedido.area.nombre} ${l.pedido.solicitante.nombre} ${l.proveedor?.nombre ?? ""} ${l.proveedorSugerido ?? ""} ${l.pedido.numero} ${l.pedido.codigo}`).includes(p)));
     return proveedor ? [...lista.filter((l) => l.proveedor?.id === proveedor.id), ...lista.filter((l) => l.proveedor?.id !== proveedor.id)] : lista;
   }, [lineas, buscar, proveedor]);
 
@@ -195,7 +195,7 @@ export function CotizacionesPage() {
               <section key={g.pedido.id} className="rounded-xl border border-[var(--color-border-soft)]">
                 <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-b border-[var(--color-border-soft)] bg-[var(--color-surface-container)] px-3 py-1.5 text-xs">
                   <span className="min-w-0 break-words">
-                    <b className="text-sm">Pedido {numeroPedido(g.pedido.numero)}</b> · {g.pedido.area.nombre} · {g.pedido.solicitante.nombre}
+                    <b className="text-sm">Pedido {g.pedido.codigo}</b> · {g.pedido.area.nombre} · {g.pedido.solicitante.nombre}
                   </span>
                   <button
                     type="button"
@@ -225,6 +225,7 @@ export function CotizacionesPage() {
                             <b className="text-[var(--color-on-surface)]">{cantidadTexto(l.libre)}</b> {l.unidad}
                             {l.proveedor ? ` · ${l.proveedor.nombre}` : ""}
                           </span>
+                          {(l.proveedorSugerido || l.precioSugerido) ? <span className="block text-xs font-semibold text-[var(--color-tertiary)]">Pidió con: {l.proveedorSugerido ?? "—"}{l.precioSugerido ? ` · Bs ${l.precioSugerido} c/u` : ""}</span> : null}
                           {l.cotizada.length > 0 ? (
                             <span className="mt-0.5 inline-block rounded bg-[color-mix(in_srgb,var(--color-warning)_20%,transparent)] px-1 text-[11px] font-semibold">
                               Cotizada {l.cotizada.map((c) => `COT-${String(c.numero).padStart(4, "0")}`).join(", ")}

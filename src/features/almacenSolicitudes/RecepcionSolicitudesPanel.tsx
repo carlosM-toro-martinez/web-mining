@@ -345,7 +345,7 @@ function descargarExcel(solicitudes: SolicitudAlmacen[], empresa: EmpresaAlmacen
         s.proveedor,
         (() => {
           const lp = l.asignacionId ? s.lineasPedido.find((x) => x.id === l.asignacionId) : undefined;
-          if (lp) return `Pedido local N° ${String(lp.pedido.numero).padStart(4, "0")} (${lp.pedido.area})${lp.documento ? ` · Doc. ${lp.documento}` : ""}`;
+          if (lp) return `Pedido local ${lp.pedido.codigo} (${lp.pedido.area})${lp.documento ? ` · Doc. ${lp.documento}` : ""}`;
           return s.items.find((i) => i.id === l.solicitudItemId)?.descripcion ?? "";
         })(),
         l.codigo ?? "",
