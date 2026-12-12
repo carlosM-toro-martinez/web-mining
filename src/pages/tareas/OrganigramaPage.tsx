@@ -5,7 +5,7 @@ import { normalizeApiError } from "@/shared/api/core/apiError";
 import { Modal } from "@/shared/ui/Modal";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { useAgregarSuperiorMutation, useQuitarSuperiorMutation, useOrganigramaQuery, useTareasContextoQuery } from "@/features/tareas/hooks/useTareas";
+import { useAreasQuery, useDefinirMiembrosMutation, useAgregarSuperiorMutation, useQuitarSuperiorMutation, useOrganigramaQuery, useTareasContextoQuery } from "@/features/tareas/hooks/useTareas";
 import type { Organigrama } from "@/features/tareas/model/tareas.schema";
 import { inputTarea } from "@/features/tareas/components/TareaModal";
 
@@ -32,6 +32,7 @@ interface Ctx {
   yoId: number | undefined;
   onACargo: (u: Usuario) => void;
   onQuitar: (userId: number, superiorId: number) => void;
+  onSacar: (u: Usuario) => void;
 }
 
 function contarDebajo(hijosDe: Map<number, Usuario[]>, id: number): number {
@@ -119,6 +120,11 @@ function Nodo({ u, parentId, ctx }: { u: Usuario; parentId: number | null; ctx: 
             <button type="button" onClick={() => ctx.onACargo(u)} title="Poner trabajadores a su cargo" className="rounded-lg p-1.5 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-primary)]/14 hover:text-[var(--color-primary)]">
               <UserPlus size={16} />
             </button>
+            {!esJefe ? (
+              <button type="button" onClick={() => ctx.onSacar(u)} title="Sacar de esta área" aria-label={`Sacar a ${u.nombre} del área`} className="rounded-lg p-1.5 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-error)]/12 hover:text-[var(--color-error)]">
+                <X size={16} />
+              </button>
+            ) : null}
             {parentId !== null && u.superiorIdsElegidos.includes(parentId) ? (
               <button type="button" onClick={() => ctx.onQuitar(u.id, parentId)} title="Quitar de este jefe" className="rounded-lg p-1.5 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-error)]/12 hover:text-[var(--color-error)]">
                 <UserMinus size={16} />
@@ -145,6 +151,8 @@ export function OrganigramaPage() {
   const orgQuery = useOrganigramaQuery();
   const agregar = useAgregarSuperiorMutation();
   const quitar = useQuitarSuperiorMutation();
+  const miembrosMut = useDefinirMiembrosMutation();
+  const areasCompletas = useAreasQuery();
   const puedeEditar = contexto.data?.gestionaAreas ?? false;
 
   const [aCargoDe, setACargoDe] = useState<Usuario | null>(null);
@@ -178,6 +186,13 @@ export function OrganigramaPage() {
     puedeEditar,
     yoId: user?.id,
     onACargo: setACargoDe,
+    onSacar: (u) =>
+      !areasCompletas.data
+        ? undefined
+        : miembrosMut.mutate(
+        { id: areaId, userIds: (areasCompletas.data ?? []).find((a) => a.id === areaId)?.miembros.filter((x) => x.id !== u.id).map((x) => x.id) ?? [] },
+        { onSuccess: () => showSuccess(`${u.nombre} salió del área.`), onError: errorMsg }
+      ),
     onQuitar: (userId, superiorId) =>
       quitar.mutate({ userId, superiorId }, { onSuccess: () => showSuccess("Listo."), onError: errorMsg })
   });

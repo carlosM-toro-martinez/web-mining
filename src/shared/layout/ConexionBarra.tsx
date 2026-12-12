@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, CloudOff, Loader2, RefreshCw, Send, Wifi } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { enviarPendientesAhora, useColaPedidos } from "@/features/pedidosLocales/offline";
+import { enviarParteAhora, useColaParte } from "@/features/tareas/offline/parteOffline";
 import { comprobarConexion, useEstadoConexion } from "@/shared/lib/conexion";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
@@ -26,7 +27,7 @@ export function EstadoConexion() {
 export function useBarraConexionVisible() {
   const { user } = useAuth();
   const estado = useEstadoConexion();
-  const pendientes = useColaPedidos(user?.id ?? null).length;
+  const pendientes = useColaPedidos(user?.id ?? null).length + useColaParte(user?.id ?? null).length;
   return estado === "sin_internet" || pendientes > 0;
 }
 
@@ -36,17 +37,22 @@ export function ConexionBarra({ className = "" }: { className?: string }) {
   const cola = useColaPedidos(user?.id ?? null);
   const { showSuccess, showError } = useToast();
   const [ocupado, setOcupado] = useState(false);
-  const pendientes = cola.length;
-  const conError = cola.filter((p) => p.error).length;
+  const colaParte = useColaParte(user?.id ?? null);
+  const pendientes = cola.length + colaParte.length;
+  const conError = cola.filter((p) => p.error).length + colaParte.filter((p) => p.error).length;
+  const soloParte = cola.length === 0;
+  const cosa = soloParte ? "cambio de tu parte" : "pedido";
+  const cosas = soloParte ? "cambios de tu parte" : "pedidos";
 
   if (estado === "en_linea" && pendientes === 0) return null;
 
   const accion = async () => {
     setOcupado(true);
     try {
-      const r = await enviarPendientesAhora();
-      if (r.enviados.length) showSuccess(r.enviados.length === 1 ? "Pedido enviado." : `${r.enviados.length} pedidos enviados.`);
-      else if (r.sinSenal) showError("Todavía no hay internet. Se enviará solo cuando vuelva.");
+      const [r, rp] = await Promise.all([enviarPendientesAhora(), enviarParteAhora()]);
+      const n = r.enviados.length + rp.enviados;
+      if (n) showSuccess(n === 1 ? "Enviado." : `${n} cosas enviadas.`);
+      else if (r.sinSenal || rp.sinSenal) showError("Todavía no hay internet. Se enviará solo cuando vuelva.");
     } finally {
       setOcupado(false);
     }
@@ -63,11 +69,11 @@ export function ConexionBarra({ className = "" }: { className?: string }) {
   const sinInternet = estado === "sin_internet";
   const texto = sinInternet
     ? pendientes > 0
-      ? `Sin internet. ${pendientes === 1 ? "1 pedido está guardado" : `${pendientes} pedidos están guardados`} en tu teléfono y se enviará${pendientes === 1 ? "" : "n"} solo al volver.`
+      ? `Sin internet. ${pendientes === 1 ? `1 ${cosa} está guardado` : `${pendientes} ${cosas} están guardados`} en tu teléfono y se enviará${pendientes === 1 ? "" : "n"} solo al volver.`
       : "Sin internet. Lo que pidas se guardará en tu teléfono y se enviará solo al volver."
     : conError === pendientes
-      ? `${pendientes === 1 ? "Hay un pedido" : `Hay ${pendientes} pedidos`} que no se pudo enviar. Revísalo en Pedidos locales.`
-      : `Hay internet. ${pendientes === 1 ? "1 pedido está esperando" : `${pendientes} pedidos están esperando`} para enviarse.`;
+      ? `${pendientes === 1 ? `Hay un ${cosa}` : `Hay ${pendientes} ${cosas}`} que no se pudo enviar. ${soloParte ? "Revisa tu parte diario." : "Revísalo en Pedidos locales."}`
+      : `Hay internet. ${pendientes === 1 ? `1 ${cosa} está esperando` : `${pendientes} ${cosas} están esperando`} para enviarse.`;
 
   return (
     <div

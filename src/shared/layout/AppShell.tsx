@@ -69,8 +69,10 @@ export function AppShell() {
   const pedidosContexto = useContextoPedidos();
   const pedidosSinEnviar = useColaPedidos(user?.id ?? null).length;
   // El aviso de internet solo importa donde se piden cosas sin conexión: pedidos locales
-  const enPedidosLocales = location.pathname.startsWith("/pedidos-locales");
-  const barraConexion = useBarraConexionVisible() && location.pathname === "/pedidos-locales/nuevo";
+  // y el parte diario (Tareas), que también se llena sin conexión
+  const enParteDiario = location.pathname === "/tareas";
+  const enPedidosLocales = location.pathname.startsWith("/pedidos-locales") || enParteDiario;
+  const barraConexion = useBarraConexionVisible() && (location.pathname === "/pedidos-locales/nuevo" || enParteDiario);
   useTiempoReal(Boolean(user));
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);

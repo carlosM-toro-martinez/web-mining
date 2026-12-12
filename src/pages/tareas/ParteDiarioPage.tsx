@@ -22,7 +22,6 @@ import {
   useEquipoQuery,
   useGuardarParteMutation,
   useParteQuery,
-  useReportarDiaMutation,
   useTareasContextoQuery
 } from "@/features/tareas/hooks/useTareas";
 import type { ParteDiario, Tarea, TareaUpdatePayload } from "@/features/tareas/model/tareas.schema";
@@ -32,6 +31,7 @@ import { PanelRevision } from "@/features/tareas/components/PanelRevision";
 import { ActividadesDia, minutosEntre, textoDuracion, type CambioDia } from "@/features/tareas/components/ActividadesDia";
 import { TareaModal, inputTarea } from "@/features/tareas/components/TareaModal";
 import { PARTE_META, esFinDeSemana, fechaLarga, sumarDias } from "@/features/tareas/lib/tareasUi";
+import { hacerOGuardar } from "@/features/tareas/offline/parteOffline";
 import { descargarParteExcel, descargarPartePdf, imprimirParte } from "@/features/tareas/lib/tareasExport";
 
 const card = "rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)]";
@@ -56,7 +56,6 @@ export function ParteDiarioPage() {
   const crear = useCrearTareaMutation();
   const actualizar = useActualizarTareaMutation();
   const eliminar = useEliminarTareaMutation();
-  const reportar = useReportarDiaMutation();
   const arrastrar = useArrastrarTareasMutation();
   const guardarParte = useGuardarParteMutation();
 
@@ -80,18 +79,42 @@ export function ParteDiarioPage() {
   function agregarRapida() {
     const titulo = rapida.trim();
     if (!titulo || !parte) return;
-    crear.mutate(
-      { titulo, fecha, prioridad: "MEDIA", asignadoAId: parte.usuario.id },
-      {
-        onSuccess: () => setRapida(""),
-        onError: (e) => showError(mensajeError(e, "No se pudo agregar la tarea."))
-      }
-    );
+    // Con internet se manda al instante; sin internet queda en el teléfono y se envía sola al volver
+    setRapida("");
+    hacerOGuardar({ tipo: "crear", payload: { titulo, fecha, prioridad: "MEDIA" } })
+      .then((r) => r === "guardado" && avisarGuardado())
+      .catch((e) => {
+        setRapida(titulo);
+        showError(mensajeError(e, "No se pudo agregar la tarea."));
+      });
+  }
+
+  function avisarGuardado() {
+    showSuccess("Guardado en tu teléfono. Se enviará solo cuando haya internet.");
   }
 
   function guardarTarea(payload: TareaUpdatePayload) {
     if (!parte) return;
     const edicion = modal?.tarea;
+    const esMio = !payload.asignadoAId || payload.asignadoAId === miId;
+    // Lo propio funciona sin internet; asignar a otra persona necesita conexión
+    if (esMio && (edicion ? edicion.asignadoAId === miId : esPropio)) {
+      const resto = { ...payload };
+      delete resto.asignadoAId;
+      const pedido = edicion
+        ? hacerOGuardar({ tipo: "actualizar", tareaId: edicion.id, payload: resto })
+        : payload.titulo && payload.fecha
+          ? hacerOGuardar({ tipo: "crear", payload: { ...resto, titulo: payload.titulo, fecha: payload.fecha } })
+          : null;
+      pedido
+        ?.then((r) => {
+          setModal(null);
+          if (r === "guardado") avisarGuardado();
+          else showSuccess(edicion ? "Tarea actualizada." : "Tarea agregada.");
+        })
+        .catch((e) => showError(mensajeError(e, edicion ? "No se pudo guardar la tarea." : "No se pudo crear la tarea.")));
+      return;
+    }
     if (edicion) {
       actualizar.mutate(
         { id: edicion.id, body: payload },
@@ -120,7 +143,7 @@ export function ParteDiarioPage() {
 
   // Avance o "terminada" desde la fila: siempre queda registrado como reporte de este día
   function cambiarTarea(t: Tarea, body: CambioDia) {
-    reportar.mutate({ id: t.id, body: { fecha, ...body } }, { onError: (e) => showError(mensajeError(e, "No se pudo actualizar la tarea.")) });
+    hacerOGuardar({ tipo: "reportar", tareaId: t.id, payload: { fecha, ...body } }).catch((e) => showError(mensajeError(e, "No se pudo actualizar la tarea.")));
   }
 
   if (contexto.isLoading || !hoy) {
@@ -287,13 +310,9 @@ export function ParteDiarioPage() {
             parte={parte}
             guardando={guardarParte.isPending}
             onGuardar={(vals) =>
-              guardarParte.mutate(
-                { fecha, ...(userId ? { userId } : {}), ...vals },
-                {
-                  onSuccess: () => showSuccess("Parte guardado."),
-                  onError: (e) => showError(mensajeError(e, "No se pudo guardar el parte."))
-                }
-              )
+              hacerOGuardar({ tipo: "parte", payload: { fecha, ...vals } })
+                .then((r) => (r === "guardado" ? avisarGuardado() : showSuccess("Parte guardado.")))
+                .catch((e) => showError(mensajeError(e, "No se pudo guardar el parte.")))
             }
           />
 
@@ -325,13 +344,13 @@ export function ParteDiarioPage() {
         onCancel={() => setABorrar(null)}
         onConfirm={() => {
           if (!aBorrar) return;
-          eliminar.mutate(aBorrar.id, {
-            onSuccess: () => {
+          hacerOGuardar({ tipo: "eliminar", tareaId: aBorrar.id })
+            .then((r) => {
               setABorrar(null);
-              showSuccess("Tarea eliminada.");
-            },
-            onError: (e) => showError(mensajeError(e, "No se pudo eliminar la tarea."))
-          });
+              if (r === "guardado") avisarGuardado();
+              else showSuccess("Tarea eliminada.");
+            })
+            .catch((e) => showError(mensajeError(e, "No se pudo eliminar la tarea.")));
         }}
       >
         ¿Eliminar la tarea <strong>{aBorrar?.titulo}</strong>? Si ya no aplica pero quieres conservar el registro, mejor cámbiala a cancelada.

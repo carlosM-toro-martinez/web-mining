@@ -176,7 +176,9 @@ export const areaSchema = z.object({
   codigo: z.string().nullable().default(null),
   activo: z.boolean(),
   jefe: z.object({ id: z.number(), nombre: z.string(), email: z.string().optional() }).nullable(),
-  miembros: z.array(z.object({ id: z.number(), nombre: z.string(), role: z.string() }))
+  miembros: z.array(z.object({ id: z.number(), nombre: z.string(), role: z.string() })),
+  // Además del jefe, quienes pueden hacer pedidos de esta área
+  pedidores: z.array(z.object({ id: z.number(), nombre: z.string(), role: z.string() })).default([])
 });
 export type Area = z.infer<typeof areaSchema>;
 
@@ -223,6 +225,8 @@ export interface TareaPayload {
   estado?: EstadoTarea;
   prioridad?: PrioridadTarea;
   asignadoAId?: number;
+  // Lo pone el teléfono al crear sin internet, para que un reenvío no duplique la tarea
+  clienteId?: string;
 }
 
 export interface ReporteDiaPayload {

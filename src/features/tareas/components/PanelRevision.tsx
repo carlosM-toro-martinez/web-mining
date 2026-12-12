@@ -11,6 +11,8 @@ import {
 } from "@/features/tareas/hooks/useTareas";
 import type { ParteDiario } from "@/features/tareas/model/tareas.schema";
 import { PARTE_META, fechaCorta } from "@/features/tareas/lib/tareasUi";
+import { pendientesParte, sincronizarParte } from "@/features/tareas/offline/parteOffline";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { inputTarea } from "@/features/tareas/components/TareaModal";
 
 const card = "rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)]";
@@ -45,6 +47,7 @@ export function PanelRevision({ parte, fecha, esPropio }: { parte: ParteDiario; 
   const comentar = useComentarParteMutation();
   const revisar = useRevisarParteMutation();
   const entregar = useEntregarParteMutation();
+  const miId = useAuth().user?.id ?? null;
   const [texto, setTexto] = useState("");
   const [decision, setDecision] = useState<"revisar" | "devolver" | null>(null);
   const [confirmarEntrega, setConfirmarEntrega] = useState(false);
@@ -236,7 +239,14 @@ export function PanelRevision({ parte, fecha, esPropio }: { parte: ParteDiario; 
         confirmLabel="Entregar"
         isLoading={entregar.isPending}
         onCancel={() => setConfirmarEntrega(false)}
-        onConfirm={() =>
+        onConfirm={async () => {
+          // Primero tiene que haber llegado todo lo anotado sin internet
+          await sincronizarParte();
+          if ((await pendientesParte(miId)) > 0) {
+            setConfirmarEntrega(false);
+            showError("Aún hay cambios de tu parte sin enviar (falta internet). Cuando se envíen, vuelve a entregarlo.");
+            return;
+          }
           entregar.mutate(fecha, {
             onSuccess: () => {
               setConfirmarEntrega(false);
@@ -246,8 +256,8 @@ export function PanelRevision({ parte, fecha, esPropio }: { parte: ParteDiario; 
               setConfirmarEntrega(false);
               showError(normalizeApiError(e).message || "No se pudo entregar el parte.");
             }
-          })
-        }
+          });
+        }}
       >
         Al entregar, {quien.length > 0 ? <strong>{quien.join(", ")}</strong> : "tu jefe"} recibirá un aviso y lo verá como <strong>por revisar</strong>.
       </ConfirmDialog>

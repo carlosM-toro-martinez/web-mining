@@ -16,7 +16,8 @@ export const tareasEndpoints = {
   areas: "/api/tareas/areas",
   areasUsuarios: "/api/tareas/areas/usuarios",
   areaById: (id: number | string) => `/api/tareas/areas/${id}`,
-  areaMiembros: (id: number | string) => `/api/tareas/areas/${id}/miembros`
+  areaMiembros: (id: number | string) => `/api/tareas/areas/${id}/miembros`,
+  areaPedidores: (id: number | string) => `/api/tareas/areas/${id}/pedidores`
 } as const;
 
 export const notificacionesEndpoints = {

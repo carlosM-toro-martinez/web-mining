@@ -8,6 +8,7 @@ import {
 } from "@/shared/lib/queryClient";
 import { AuthProvider } from "@/features/auth/context/AuthContext";
 import { startInventoryOfflineSync } from "@/features/inventory-offline/lib/inventoryOfflineQueue";
+import { iniciarSincronizacionParte } from "@/features/tareas/offline/parteOffline";
 import { iniciarSincronizacionPedidos } from "@/features/pedidosLocales/offline";
 import { iniciarVigilanciaConexion } from "@/shared/lib/conexion";
 import { ToastProvider } from "@/shared/ui/toast/ToastProvider";
@@ -20,10 +21,12 @@ export function AppProviders({ children }: PropsWithChildren) {
     const stop = startInventoryOfflineSync();
     const stopConexion = iniciarVigilanciaConexion();
     const stopPedidos = iniciarSincronizacionPedidos();
+    const stopParte = iniciarSincronizacionParte();
     return () => {
       stopPersist();
       stop();
       stopPedidos();
+      stopParte();
       stopConexion();
     };
   }, []);

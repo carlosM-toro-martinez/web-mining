@@ -149,32 +149,36 @@ export function PedidosLocalesPage() {
         </nav>
       ) : null}
 
-      <FiltroEmpresa valor={empresa} onChange={setEmpresa} conTodas />
-
-      {/* Filtro por área: a la vista, para revisar de a un área */}
-      {mostrarAreas ? (
-        <nav aria-label="Filtrar por área" className="-mt-2 flex gap-2 overflow-x-auto pb-1">
-          {[{ id: undefined as number | undefined, nombre: "Todas las áreas" }, ...areasFiltro].map((a) => {
-            const activa = areaId === a.id;
-            const n = a.id != null && vista === "por_aprobar" ? pendientesPorArea.get(a.id) : undefined;
-            return (
-              <button
-                key={a.id ?? "todas"}
-                type="button"
-                onClick={() => setAreaId(a.id)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
-                  activa
-                    ? "border-[var(--color-primary)] bg-[color-mix(in_srgb,var(--color-primary)_14%,transparent)] text-[var(--color-primary)]"
-                    : "border-[var(--color-outline-variant)] hover:bg-[var(--color-surface-container-high)]"
-                }`}
-              >
-                {a.nombre}
-                {n ? <span className="rounded-full bg-[var(--color-warning)] px-1.5 text-xs text-black">{n}</span> : null}
-              </button>
-            );
-          })}
-        </nav>
-      ) : null}
+      {/* Filtros: empresa y área en una sola fila (el área es una lista, no una fila de botones) */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <FiltroEmpresa valor={empresa} onChange={setEmpresa} conTodas />
+        {mostrarAreas ? (
+          <label className="flex items-center gap-2 text-sm font-semibold text-[var(--color-on-surface-variant)]">
+            Área
+            <select
+              value={areaId ?? ""}
+              onChange={(e) => setAreaId(e.target.value ? Number(e.target.value) : undefined)}
+              aria-label="Filtrar por área"
+              className={`rounded-xl border px-3 py-2 text-sm font-semibold outline-none focus:border-[var(--color-primary)] ${
+                areaId != null
+                  ? "border-[var(--color-primary)] bg-[color-mix(in_srgb,var(--color-primary)_10%,transparent)] text-[var(--color-primary)]"
+                  : "border-[var(--color-outline-variant)] bg-[var(--color-surface-container-lowest)] text-[var(--color-on-surface)]"
+              }`}
+            >
+              <option value="">Todas las áreas</option>
+              {areasFiltro.map((a) => {
+                const n = vista === "por_aprobar" ? pendientesPorArea.get(a.id) : undefined;
+                return (
+                  <option key={a.id} value={a.id}>
+                    {a.nombre}
+                    {n ? ` (${n} por aprobar)` : ""}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        ) : null}
+      </div>
 
       {/* Lo que todavía está en el teléfono */}
       {vista === "mios" && cola.length > 0 ? (

@@ -1,7 +1,10 @@
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import * as api from "@/features/tareas/api/tareasApi";
-import type { PartesQuery, ReporteDiaPayload, ResumenQuery, TareaPayload, TareasQuery, TareaUpdatePayload } from "@/features/tareas/model/tareas.schema";
+import { esFaltaDeSenal } from "@/features/pedidosLocales/offline";
+import { aplicarCola, escribirRespaldo, hoyBoliviaLocal, leerRespaldo, parteVacio, useColaParte } from "@/features/tareas/offline/parteOffline";
+import type { ParteDiario, TareasContexto, PartesQuery, ReporteDiaPayload, ResumenQuery, TareaPayload, TareasQuery, TareaUpdatePayload } from "@/features/tareas/model/tareas.schema";
 
 const keys = {
   all: ["tareas"] as const,
@@ -15,13 +18,31 @@ const keys = {
   usuariosAreas: () => ["tareas", "areas-usuarios"] as const
 };
 
+// Sin internet se usa lo último que se descargó (con el día de hoy tomado del teléfono)
+async function conRespaldo<T>(clave: string, traer: () => Promise<T>, ajustar?: (v: T) => T): Promise<T> {
+  try {
+    const valor = await traer();
+    await escribirRespaldo(clave, valor);
+    return valor;
+  } catch (error) {
+    if (esFaltaDeSenal(error)) {
+      const guardado = await leerRespaldo<T>(clave);
+      if (guardado) return ajustar ? ajustar(guardado) : guardado;
+    }
+    throw error;
+  }
+}
+
 export function useTareasContextoQuery() {
   const { user, isAuthenticated } = useAuth();
+  const uid = user?.id ?? null;
   return useQuery({
-    queryKey: keys.contexto(user?.id ?? null),
-    queryFn: async () => (await api.getContexto()).data,
+    queryKey: keys.contexto(uid),
+    queryFn: () =>
+      conRespaldo(`contexto:${uid}`, async () => (await api.getContexto()).data, (c) => ({ ...c, hoy: hoyBoliviaLocal() })),
     enabled: isAuthenticated,
-    staleTime: 60_000
+    staleTime: 60_000,
+    retry: false
   });
 }
 
@@ -29,8 +50,34 @@ export function useEquipoQuery() {
   return useQuery({ queryKey: keys.equipo(), queryFn: async () => (await api.getEquipo()).data, staleTime: 60_000 });
 }
 
+// El parte propio funciona sin internet: se guarda lo último visto y se le suman los cambios por enviar
 export function useParteQuery(fecha: string, userId?: number) {
-  return useQuery({ queryKey: keys.parte(fecha, userId), queryFn: async () => (await api.getParte(fecha, userId)).data, enabled: Boolean(fecha) });
+  const { user } = useAuth();
+  const miId = user?.id ?? null;
+  const propio = !userId;
+  const cola = useColaParte(propio ? miId : null);
+  const consulta = useQuery({
+    queryKey: keys.parte(fecha, userId),
+    enabled: Boolean(fecha),
+    retry: propio ? false : 1,
+    queryFn: async () => {
+      if (!propio) return (await api.getParte(fecha, userId)).data;
+      try {
+        const parte = (await api.getParte(fecha, undefined)).data;
+        await escribirRespaldo(`parte:${miId}:${fecha}`, parte);
+        return parte;
+      } catch (error) {
+        if (!esFaltaDeSenal(error)) throw error;
+        const guardado = await leerRespaldo<ParteDiario>(`parte:${miId}:${fecha}`);
+        if (guardado) return guardado;
+        const contexto = await leerRespaldo<TareasContexto>(`contexto:${miId}`);
+        if (contexto) return parteVacio(contexto, fecha);
+        throw error;
+      }
+    }
+  });
+  const data = useMemo(() => (propio && consulta.data ? aplicarCola(consulta.data, cola) : consulta.data), [propio, consulta.data, cola]);
+  return { ...consulta, data };
 }
 
 export function useTareasQuery(query: TareasQuery, enabled = true) {
@@ -128,6 +175,15 @@ export function useDefinirMiembrosMutation() {
   return useMutation({
     retry: false,
     mutationFn: ({ id, userIds }: { id: number; userIds: number[] }) => api.definirMiembros(id, userIds),
+    onSuccess: invalidar
+  });
+}
+
+export function useDefinirPedidoresMutation() {
+  const invalidar = useInvalidarTareas();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ id, userIds }: { id: number; userIds: number[] }) => api.definirPedidores(id, userIds),
     onSuccess: invalidar
   });
 }

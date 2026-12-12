@@ -450,6 +450,73 @@ function precioPorColumnas(renglon: string, roles: Rol[], l: LineaCotizada): { p
 
 const casi = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.02, Math.abs(b) * 0.01);
 
+// ── Renglones de precio: «ítem · cantidad · … · precio unitario · total» ─────────
+// En una tabla, el renglón con los números no siempre trae el nombre completo: una descripción larga se parte en
+// varios renglones (arriba y abajo). El renglón de precio se reconoce porque termina en «unitario total» y
+// unitario × cantidad = total; las especificaciones del producto («1000 DPI», «104 teclas») nunca cumplen eso.
+type FilaPrecio = { ri: number; cant: number; unitario: number; total: number };
+
+function filaDePrecio(texto: string): Omit<FilaPrecio, "ri"> | null {
+  const nums = (texto.match(/\d[\d.,]*\d|\d/g) ?? []).map(leerNumero).filter((n): n is number => n != null);
+  if (nums.length < 3) return null;
+  const total = nums[nums.length - 1]!;
+  const unitario = nums[nums.length - 2]!;
+  if (!(unitario > 0) || !(total > 0)) return null;
+  // La cantidad es el primer número del renglón que cuadra (ignorando el número de ítem cuando hay otro que cuadra)
+  const antes = nums.slice(0, -2);
+  const cuadra = (q: number) => q > 0 && Math.abs(unitario * q - total) <= Math.max(0.02, total * 0.005);
+  const cant = antes.length >= 2 && cuadra(antes[1]!) ? antes[1]! : antes.find(cuadra);
+  return cant == null ? null : { cant, unitario, total };
+}
+
+/**
+ * Qué renglones de texto completan la descripción de cada renglón de precio.
+ * Cada renglón va con el de precio más cercano. Si queda justo en medio de dos, se mira cómo está acomodado
+ * el texto: cuando la descripción se centra en la celda tiene tantos renglones arriba como abajo, y el que
+ * todavía necesita renglones se queda con el del medio.
+ */
+function bloquesDePrecio(texto: string[], filas: FilaPrecio[], esCorte: (t: string) => boolean): Map<number, number[]> {
+  const bloques = new Map<number, number[]>(filas.map((f) => [f.ri, []]));
+  const esPrecio = new Set(filas.map((f) => f.ri));
+  const arriba = new Map<number, number>(filas.map((f) => [f.ri, 0]));
+  const abajo = new Map<number, number>(filas.map((f) => [f.ri, 0]));
+  const dudosos: { i: number; a: FilaPrecio | null; b: FilaPrecio | null }[] = [];
+  texto.forEach((t, i) => {
+    if (esPrecio.has(i) || esCorte(t)) return;
+    const previa = [...filas].reverse().find((f) => f.ri < i) ?? null;
+    const siguiente = filas.find((f) => f.ri > i) ?? null;
+    const da = previa ? i - previa.ri : Infinity;
+    const db = siguiente ? siguiente.ri - i : Infinity;
+    if (Math.min(da, db) > 3) return;
+    if (da === db) dudosos.push({ i, a: previa, b: siguiente });
+    else if (da < db) {
+      bloques.get(previa!.ri)!.push(i);
+      abajo.set(previa!.ri, abajo.get(previa!.ri)! + 1);
+    } else {
+      bloques.get(siguiente!.ri)!.push(i);
+      arriba.set(siguiente!.ri, arriba.get(siguiente!.ri)! + 1);
+    }
+  });
+  for (const d of dudosos) {
+    const A = d.a!;
+    const B = d.b!;
+    // El de arriba la necesita abajo si tiene más renglones arriba que abajo; el de abajo la necesita arriba si
+    // (contando los dudosos que le siguen) tendrá más abajo que arriba
+    const dudososBajoB = dudosos.filter((x) => x.a?.ri === B.ri).length;
+    if (arriba.get(A.ri)! > abajo.get(A.ri)!) {
+      bloques.get(A.ri)!.push(d.i);
+      abajo.set(A.ri, abajo.get(A.ri)! + 1);
+    } else if (abajo.get(B.ri)! + dudososBajoB > arriba.get(B.ri)!) {
+      bloques.get(B.ri)!.push(d.i);
+      arriba.set(B.ri, arriba.get(B.ri)! + 1);
+    } else {
+      bloques.get(A.ri)!.push(d.i);
+      abajo.set(A.ri, abajo.get(A.ri)! + 1);
+    }
+  }
+  return bloques;
+}
+
 // ── Proponer el precio de cada línea ────────────────────────────────────────
 export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): PropuestaPrecio[] {
   // Un producto con descripción larga ocupa varios renglones del PDF y el precio queda en uno solo:
@@ -462,7 +529,17 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
     for (let k = i + 1; k < texto.length && k - i <= 4 && !conDinero[k] && !esCorte(texto[k]!); k += 1) extra.push(texto[k]!);
     return extra;
   };
-  const renglones = texto.map((t, i) => ({ t, f: ficha(conDinero[i] ? [t, ...vecinos(i)].join(" ") : t) }));
+  const filasPrecio: FilaPrecio[] = [];
+  texto.forEach((t, ri) => {
+    const f = filaDePrecio(t);
+    if (f && !esCorte(t)) filasPrecio.push({ ri, ...f });
+  });
+  // Con al menos dos renglones de precio se lee la tabla por ítems; si no (fotos desordenadas), se usa el método general
+  const porItems = filasPrecio.length >= 2;
+  const bloques = porItems ? bloquesDePrecio(texto, filasPrecio, esCorte) : new Map<number, number[]>();
+  const textoDeBloque = (ri: number) =>
+    [...(bloques.get(ri) ?? []), ri].sort((a, b) => a - b).map((k) => texto[k]!).join(" ");
+  const renglones = texto.map((t, i) => ({ t, f: ficha(porItems ? (bloques.has(i) ? textoDeBloque(i) : "") : conDinero[i] ? [t, ...vecinos(i)].join(" ") : t) }));
   // Encabezado de tabla vigente para cada renglón (el último que apareció antes)
   const encabezados: (Rol[] | null)[] = [];
   let vigente: Rol[] | null = null;
@@ -482,10 +559,25 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
       // A igualdad de nombre gana el renglón que trae números (un título o encabezado no trae precios)
       // Si dos renglones se parecen igual, gana el que trae la cantidad pedida (1 Pza no es 2 Rollos)
       const cuenta = new RegExp(`(?:^|\\s)${String(lineas[li]!.cantidad).replace(".", "[.,]")}(?:\\s|$)`).test(r.t) ? 0.03 : 0;
-      const s = base + (numerosDe(r.t).length >= 2 ? 0.02 : 0) + (conDinero[ri] ? cuenta : 0);
+      const s = base + (numerosDe(r.t).length >= 2 ? 0.02 : 0) + ((porItems ? bloques.has(ri) : conDinero[ri]) ? cuenta : 0);
       candidatos.push({ li, ri, s });
     });
   });
+  // Si a un producto no le salió ningún renglón (su descripción quedó repartida entre dos ítems), se prueba con los
+  // renglones de texto de alrededor de cada ítem; entre los que empaten gana el que trae la cantidad pedida
+  if (porItems) {
+    lineas.forEach((l, li) => {
+      if (candidatos.some((c) => c.li === li)) return;
+      for (const f of filasPrecio) {
+        const vecinosTexto = texto.filter((t, k) => !esCorte(t) && !bloques.has(k) && Math.abs(k - f.ri) <= 3 && !filasPrecio.some((o) => o.ri === k));
+        const extendida = ficha([...vecinosTexto, texto[f.ri]!, ...(bloques.get(f.ri) ?? []).map((k) => texto[k]!)].join(" "));
+        const base = coincidencia(fichas[li]!, extendida);
+        if (base < MINIMO_COINCIDENCIA) continue;
+        const cuenta = Math.abs(f.cant - l.cantidad) < 0.0001 ? 0.03 : 0;
+        candidatos.push({ li, ri: f.ri, s: base - 0.02 + cuenta });
+      }
+    });
+  }
   candidatos.sort((a, b) => b.s - a.s);
   const asignado = new Map<number, { ri: number; s: number }>();
   const usados = new Set<number>();
@@ -500,6 +592,14 @@ export function proponerPrecios(texto: string[], lineas: LineaCotizada[]): Propu
     if (!elegido) return { lineaId: l.id, precioUnit: null, confianza: "ninguna" as Confianza, textoLeido: null, coincidencia: 0 };
     const mejor = elegido.ri;
     const puntaje = Math.min(1, elegido.s);
+
+    const delItem = porItems ? filasPrecio.find((f) => f.ri === mejor) : undefined;
+    if (delItem) {
+      const mismaCantidad = Math.abs(delItem.cant - l.cantidad) < 0.0001;
+      let confianza: Confianza = puntaje >= 0.85 && mismaCantidad ? "alta" : "media";
+      if (puntaje < 0.72) confianza = "baja";
+      return { lineaId: l.id, precioUnit: Math.round(delItem.unitario * 10000) / 10000, confianza, textoLeido: textoDeBloque(mejor), coincidencia: puntaje };
+    }
 
     // La descripción a veces ocupa dos renglones y los números van en el segundo
     let leido = renglones[mejor]!.t;

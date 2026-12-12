@@ -83,6 +83,9 @@ export const eliminarArea = (id: number) => deleteRequest({ url: t.areaById(id),
 export const definirMiembros = (id: number, userIds: number[]) =>
   putRequest({ url: t.areaMiembros(id), body: { userIds }, schema: okResponseSchema });
 
+export const definirPedidores = (id: number, userIds: number[]) =>
+  putRequest({ url: t.areaPedidores(id), body: { userIds }, schema: okResponseSchema });
+
 export const getOrganigrama = () => getRequest({ url: t.organigrama, schema: organigramaResponseSchema });
 
 export const agregarSuperior = (body: { userIds: number[]; superiorId: number }) =>

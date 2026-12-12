@@ -15,6 +15,7 @@ import {
   useAreasQuery,
   useCrearAreaMutation,
   useDefinirMiembrosMutation,
+  useDefinirPedidoresMutation,
   useEliminarAreaMutation,
   useUsuariosAreasQuery
 } from "@/features/tareas/hooks/useTareas";
@@ -31,6 +32,7 @@ export function TareasAreasPage() {
   const actualizar = useActualizarAreaMutation();
   const eliminar = useEliminarAreaMutation();
   const miembros = useDefinirMiembrosMutation();
+  const pedidores = useDefinirPedidoresMutation();
   const { isAdmin } = useAuth();
   const [accesoDe, setAccesoDe] = useState<{ id: number; nombre: string; email: string } | null>(null);
 
@@ -207,14 +209,79 @@ export function TareasAreasPage() {
                   a.miembros.map((m) => (
                     <span
                       key={m.id}
-                      className={`rounded-full px-2.5 py-1 text-xs ${
+                      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs ${
                         a.jefe?.id === m.id ? "bg-[var(--color-tertiary)]/18 font-bold text-[var(--color-tertiary)]" : "bg-[var(--color-surface-container-high)]"
                       }`}
                     >
                       {m.nombre}
+                      {a.jefe?.id !== m.id ? (
+                        <button
+                          type="button"
+                          title={`Sacar a ${m.nombre} de ${a.nombre}`}
+                          aria-label={`Sacar a ${m.nombre} de ${a.nombre}`}
+                          disabled={miembros.isPending}
+                          onClick={() =>
+                            miembros.mutate(
+                              { id: a.id, userIds: a.miembros.filter((x) => x.id !== m.id).map((x) => x.id) },
+                              { onSuccess: () => showSuccess(`${m.nombre} salió de ${a.nombre}.`), onError: (err) => error(err, "No se pudo sacar del área.") }
+                            )
+                          }
+                          className="ml-1.5 align-middle text-[var(--color-on-surface-variant)] hover:text-[var(--color-error)]"
+                        >
+                          <X size={12} />
+                        </button>
+                      ) : null}
                     </span>
                   ))
                 )}
+              </div>
+
+              <div className="mt-4 rounded-lg border border-[var(--color-border-soft)] p-3">
+                <p className="text-sm font-semibold">También pueden hacer pedidos de esta área</p>
+                <p className="mb-2 text-xs text-[var(--color-on-surface-variant)]">Solo de {a.nombre}, nunca de otras. El jefe ya puede.</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {a.pedidores.length === 0 ? <span className="text-xs text-[var(--color-on-surface-variant)]">Nadie más por ahora.</span> : null}
+                  {a.pedidores.map((m) => (
+                    <span key={m.id} className="inline-flex items-center rounded-full bg-[var(--color-primary)]/14 px-2.5 py-1 text-xs font-semibold text-[var(--color-primary)]">
+                      {m.nombre}
+                      <button
+                        type="button"
+                        title={`Quitar a ${m.nombre}`}
+                        aria-label={`Quitar permiso de pedidos a ${m.nombre}`}
+                        disabled={pedidores.isPending}
+                        onClick={() =>
+                          pedidores.mutate(
+                            { id: a.id, userIds: a.pedidores.filter((x) => x.id !== m.id).map((x) => x.id) },
+                            { onSuccess: () => showSuccess(`${m.nombre} ya no hace pedidos de ${a.nombre}.`), onError: (err) => error(err, "No se pudo quitar.") }
+                          )
+                        }
+                        className="ml-1.5 hover:text-[var(--color-error)]"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-2">
+                  <AutocompleteSelect
+                    value=""
+                    onChange={(valor) => {
+                      const id = Number(valor);
+                      if (!id || a.pedidores.some((x) => x.id === id) || a.jefe?.id === id) return;
+                      pedidores.mutate(
+                        { id: a.id, userIds: [...a.pedidores.map((x) => x.id), id] },
+                        {
+                          onSuccess: () => showSuccess(`Ahora puede hacer pedidos de ${a.nombre}.`),
+                          onError: (err) => error(err, "No se pudo agregar.")
+                        }
+                      );
+                    }}
+                    options={opcionesUsuarios}
+                    placeholder="Agregar persona (buscar por nombre)..."
+                    maxVisibleOptions={40}
+                    className={inputTarea}
+                  />
+                </div>
               </div>
 
               <div className="mt-4 flex flex-wrap gap-2">
