@@ -37,7 +37,7 @@ const solicitudAlmacenSchema = z.object({
         montoBs: z.number(),
         recibido: z.number(),
         pendiente: z.number(),
-        pedido: z.object({ id: z.string(), numero: z.number(), codigo: z.string(), area: z.string(), solicitante: z.string() })
+        pedido: z.object({ id: z.string(), numero: z.number(), codigo: z.string().default(""), area: z.string(), solicitante: z.string() }).transform((p) => ({ ...p, codigo: p.codigo || `N° ${String(p.numero).padStart(4, "0")}` }))
       })
     )
     .default([]),
@@ -180,7 +180,7 @@ const filaSeguimientoSchema = z.object({
   lineaId: z.string(),
   pedidoId: z.string(),
   pedidoNumero: z.number(),
-  pedidoCodigo: z.string(),
+  pedidoCodigo: z.string().default(""),
   proveedorSugerido: z.string().nullable().default(null),
   precioSugerido: z.number().nullable().default(null),
   empresa: z.enum(["MARTE", "EMUSA"]),

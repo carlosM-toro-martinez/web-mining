@@ -37,7 +37,7 @@ export const itemSolicitudSchema = z.object({
             codigo: z.string().default(""),
             area: z.object({ nombre: z.string() }),
             solicitante: z.object({ nombre: z.string() })
-          })
+          }).transform((p) => ({ ...p, codigo: p.codigo || `N° ${String(p.numero).padStart(4, "0")}` }))
         })
       })
     )

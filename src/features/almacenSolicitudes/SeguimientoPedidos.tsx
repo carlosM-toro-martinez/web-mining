@@ -165,7 +165,7 @@ export function SeguimientoPedidos() {
                 <tr key={f.lineaId} className={`border-t border-l-4 border-t-[var(--color-border-soft)] align-top ${BORDE[f.etapa]}`}>
                   <td className="px-3 py-2.5">
                     <Link to={`/pedidos-locales/${f.pedidoId}`} className="whitespace-nowrap font-bold text-[var(--color-primary)] hover:underline">
-                      {f.pedidoCodigo}
+                      {f.pedidoCodigo || `N° ${String(f.pedidoNumero).padStart(4, "0")}`}
                     </Link>
                     <div className="flex items-center gap-1.5 text-xs text-[var(--color-on-surface-variant)]">
                       {dia(f.fecha)} <InsigniaEmpresa empresa={f.empresa} />

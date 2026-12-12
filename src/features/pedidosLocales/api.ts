@@ -54,7 +54,7 @@ export const pedidoSchema = z.object({
   id: z.string(),
   numero: z.number(),
   // Como se ve el pedido: «SIS 1/11-12-2026» (sigla del área, número del área y fecha)
-  codigo: z.string(),
+  codigo: z.string().default(""),
   clienteId: z.string(),
   empresa: empresaPedidoSchema.default("MARTE"),
   area: z.object({ id: z.number(), nombre: z.string() }),
@@ -88,7 +88,7 @@ export const pedidoSchema = z.object({
       seguimiento: seguimientoSchema.nullable().default(null)
     })
   )
-});
+}).transform((p) => ({ ...p, codigo: p.codigo || `N° ${String(p.numero).padStart(4, "0")}` }));
 export type Pedido = z.infer<typeof pedidoSchema>;
 export type LineaPedido = Pedido["lineas"][number];
 
@@ -142,11 +142,11 @@ export const lineaPorComprarSchema = z.object({
   pedido: z.object({
     id: z.string(),
     numero: z.number(),
-    codigo: z.string(),
+    codigo: z.string().default(""),
     creadoEn: z.string(),
     area: z.object({ id: z.number(), nombre: z.string() }),
     solicitante: personaSchema
-  })
+  }).transform((p) => ({ ...p, codigo: p.codigo || `N° ${String(p.numero).padStart(4, "0")}` }))
 });
 export type LineaPorComprar = z.infer<typeof lineaPorComprarSchema>;
 
