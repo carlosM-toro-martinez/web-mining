@@ -71,6 +71,7 @@ export function AccountingPage() {
   const { showError, showSuccess } = useToast();
   const { can } = usePermisos();
   const canEditContabilidad = can("inventario.contabilidad", "editar");
+  const canDeleteContabilidad = can("inventario.contabilidad", "eliminar");
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const importFuncionesInputRef = useRef<HTMLInputElement | null>(null);
   const [isImporting, setIsImporting] = useState(false);
@@ -938,9 +939,11 @@ export function AccountingPage() {
                     <button type="button" onClick={() => startEditCentro(item)} className="rounded p-1 hover:bg-[var(--color-primary)]/10 text-[var(--color-primary)]" title="Editar">
                       <Pencil size={14} />
                     </button>
+                    {canDeleteContabilidad && (
                     <button type="button" onClick={() => handleDeleteCentro(item.id)} disabled={deleteCentroMutation.isPending} className="rounded p-1 hover:bg-[var(--color-error)]/10 text-[var(--color-error)]" title="Eliminar">
                       <Trash2 size={14} />
                     </button>
+                    )}
                   </div>
                   )}
                 </div>
@@ -1044,9 +1047,11 @@ export function AccountingPage() {
                     <button type="button" onClick={() => startEditFuncion(item)} className="rounded p-1 hover:bg-[var(--color-primary)]/10 text-[var(--color-primary)]" title="Editar">
                       <Pencil size={14} />
                     </button>
+                    {canDeleteContabilidad && (
                     <button type="button" onClick={() => handleDeleteFuncion(item.id)} disabled={deleteFuncionMutation.isPending} className="rounded p-1 hover:bg-[var(--color-error)]/10 text-[var(--color-error)]" title="Eliminar">
                       <Trash2 size={14} />
                     </button>
+                    )}
                   </div>
                   )}
                 </div>
@@ -1138,9 +1143,11 @@ export function AccountingPage() {
                     <button type="button" onClick={() => startEditSector(item)} className="rounded p-1 hover:bg-[var(--color-primary)]/10 text-[var(--color-primary)]" title="Editar">
                       <Pencil size={14} />
                     </button>
+                    {canDeleteContabilidad && (
                     <button type="button" onClick={() => handleDeleteSector(item.id)} disabled={deleteSectorMutation.isPending} className="rounded p-1 hover:bg-[var(--color-error)]/10 text-[var(--color-error)]" title="Eliminar">
                       <Trash2 size={14} />
                     </button>
+                    )}
                   </div>
                   )}
                 </div>
@@ -1373,9 +1380,11 @@ export function AccountingPage() {
                           <button type="button" onClick={() => startEditCuenta(cuenta)} className="rounded p-1 hover:bg-[var(--color-primary)]/10 text-[var(--color-primary)]" title="Editar">
                             <Pencil size={14} />
                           </button>
+                          {canDeleteContabilidad && (
                           <button type="button" onClick={() => handleDeleteCuenta(cuenta.id)} disabled={deleteCuentaMutation.isPending} className="rounded p-1 hover:bg-[var(--color-error)]/10 text-[var(--color-error)]" title="Eliminar">
                             <Trash2 size={14} />
                           </button>
+                          )}
                         </div>
                         )}
                       </td>
