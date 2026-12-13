@@ -146,6 +146,9 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
   const [editarFirmas, setEditarFirmas] = useState(false);
   const [fecha, setFecha] = useState(hoyIso());
   const [numero, setNumero] = useState("");
+  // Solo se manda el número si la persona lo cambió: si no, lo pone el servidor al guardar
+  // (así no choca con una solicitud que alguien más guardó mientras tanto)
+  const [numeroEscrito, setNumeroEscrito] = useState(false);
   const [solicitadoPor, setSolicitadoPor] = useState("");
   const [beneficiario, setBeneficiario] = useState("");
   const [nit, setNit] = useState("");
@@ -419,6 +422,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
       setObservaciones("");
       setItems([itemVacio()]);
     }
+    setNumeroEscrito(false);
     setFacturaAvisos([]);
     setLeyendoFactura(null);
     setPaso(solicitud ? 2 : borrador && typeof borrador.datos.paso === "number" ? Math.min(4, Math.max(1, borrador.datos.paso)) : 1);
@@ -914,7 +918,7 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
     const payload: SolicitudPayload = {
       empresa,
       fecha,
-      numero: Number.isInteger(numeroEntero) && numeroEntero > 0 ? numeroEntero : undefined,
+      numero: numeroEscrito && Number.isInteger(numeroEntero) && numeroEntero > 0 ? numeroEntero : undefined,
       solicitadoPor: solicitadoPor.trim(),
       cotizacion: cotizacion.trim() || null,
       destino: destino.trim() || null,
@@ -1547,7 +1551,10 @@ export function SolicitudFormModal({ isOpen, onClose, solicitud, anio, mes, empr
                   </div>
                   <div>
                     <label className={labelClassName}>Nº de solicitud</label>
-                    <input type="number" min={1} value={numero} onChange={(e) => setNumero(e.target.value)} className={inputClassName} />
+                    <input type="number" min={1} value={numero} onChange={(e) => {
+                      setNumero(e.target.value);
+                      setNumeroEscrito(true);
+                    }} className={inputClassName} />
                   </div>
                   <div className="sm:col-span-2">
                     <label className={labelClassName}>Solicitado por</label>
