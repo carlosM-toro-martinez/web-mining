@@ -863,7 +863,7 @@ export function ValesHistoricosPage() {
       );
       await recibirCompraMutation.mutateAsync({
         id: created.data.id,
-        payload: { cantidadesRecibidas }
+        payload: { cantidadesRecibidas, moverInventario: true }
       });
       showSuccess(
         isPeriodoCerradoCompra

@@ -268,7 +268,9 @@ export const recibirCompraPayloadSchema = z.object({
   cantidadesRecibidas: z.record(z.string(), numberLikeSchema.min(0)),
   // Fórmula de IVA confirmada al recibir (solo si cambió respecto al pedido)
   tieneIva: z.boolean().optional(),
-  esGasEspecial: z.boolean().nullable().optional()
+  esGasEspecial: z.boolean().nullable().optional(),
+  // Vales históricos: que la recepción sí entre al stock y al kardex
+  moverInventario: z.boolean().optional()
 });
 
 export type AnulacionCompra = z.infer<typeof anulacionCompraSchema>;
