@@ -24,5 +24,6 @@ export const cajaChicaEndpoints = {
   cuadresSaldoPrevisualizar: "/api/cuadres-saldo/previsualizar",
   presupuestos: "/api/presupuestos-caja",
   presupuestoById: (id: number | string) => `/api/presupuestos-caja/${id}`,
+  presupuestosImportar: "/api/presupuestos-caja/importar",
   presupuestoDuplicar: (id: number | string) => `/api/presupuestos-caja/${id}/duplicar`
 } as const;

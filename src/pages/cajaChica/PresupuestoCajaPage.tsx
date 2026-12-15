@@ -24,6 +24,8 @@ import {
 import type { PresupuestoCaja } from "@/features/presupuestoCaja/model/presupuestoCaja.schema";
 import { mensajeDeError } from "@/shared/api/core/apiError";
 import { AutocompleteSelect } from "@/shared/ui/AutocompleteSelect";
+import { SolicitudExcelCard } from "@/features/presupuestoCaja/ui/SolicitudExcelCard";
+import { descargarSolicitudDeRemesa } from "@/features/presupuestoCaja/lib/solicitudPresupuestoExcel";
 import { SubrouteBackButton } from "@/shared/ui/SubrouteBackButton";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
@@ -260,6 +262,25 @@ function RemesaCard({ presupuesto, centroOptions, funcionOptions, cuentaOptions 
             <span className="font-semibold">{formatMoneda(saldoAFavor)}</span> · {porcentajeEjecucion.toFixed(1)}%
           </p>
         </div>
+        <div className="flex items-center gap-1">
+          {(presupuesto.partidas ?? []).length > 0 ? (
+            <button
+              type="button"
+              onClick={() =>
+                descargarSolicitudDeRemesa({
+                  nombre: presupuesto.nombre,
+                  anio: presupuesto.anio,
+                  mes: presupuesto.mes,
+                  saldoAnterior: Number(presupuesto.saldoAnterior ?? 0),
+                  partidas: (presupuesto.partidas ?? []).filter((p) => p.activo)
+                })
+              }
+              className={buttonSecondaryClassName}
+              title="Descargar esta remesa en el formato de solicitud de presupuesto"
+            >
+              <FileSpreadsheet size={13} /> Solicitud Excel
+            </button>
+          ) : null}
         {yaAsignado || presupuesto.esPorDefecto ? null : (
           <button
             type="button"
@@ -270,6 +291,7 @@ function RemesaCard({ presupuesto, centroOptions, funcionOptions, cuentaOptions 
             <Trash2 size={16} />
           </button>
         )}
+        </div>
       </div>
 
       {yaAsignado ? (
@@ -654,6 +676,21 @@ export function PresupuestoCajaPage() {
           </select>
         </div>
       </article>
+
+      <SolicitudExcelCard
+        cajaId={cajaId ? Number(cajaId) : null}
+        anio={anio}
+        mes={mes}
+        periodoLabel={periodoLabel}
+        onCreada={(anioCreada, mesCreado) => {
+          setAnio(anioCreada);
+          setMes(mesCreado);
+        }}
+      />
+
+      <h3 className="pt-2 text-xs font-bold uppercase tracking-wider text-[var(--color-on-surface-variant)]">
+        Otras formas de crear una remesa
+      </h3>
 
       <article className="rounded-xl border-2 border-[var(--color-tertiary)]/40 bg-[var(--color-tertiary)]/[0.07] p-5">
         <div className="mb-1 flex items-center gap-2">

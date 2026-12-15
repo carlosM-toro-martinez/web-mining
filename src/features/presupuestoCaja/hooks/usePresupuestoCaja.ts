@@ -5,12 +5,14 @@ import {
   duplicarPresupuestoCaja,
   getPresupuestoCajaById,
   getPresupuestosCaja,
+  importarPresupuestoCaja,
   updatePresupuestoCaja,
   type PresupuestosCajaQueryParams
 } from "@/features/presupuestoCaja/api/presupuestoCajaApi";
 import type {
   CreatePresupuestoCajaPayload,
   DuplicarPresupuestoCajaPayload,
+  ImportarPresupuestoCajaPayload,
   UpdatePresupuestoCajaPayload
 } from "@/features/presupuestoCaja/model/presupuestoCaja.schema";
 import { queryKeys } from "@/shared/lib/queryKeys";
@@ -59,6 +61,16 @@ export function useDeletePresupuestoCajaMutation() {
   const invalidate = useInvalidatePresupuestos();
   return useMutation({
     mutationFn: (id: number) => deletePresupuestoCaja(id),
+    onSuccess: () => invalidate()
+  });
+}
+
+// Sin reintento automático: crea una remesa entera y no debe repetirse sola.
+export function useImportarPresupuestoCajaMutation() {
+  const invalidate = useInvalidatePresupuestos();
+  return useMutation({
+    retry: false,
+    mutationFn: (payload: ImportarPresupuestoCajaPayload) => importarPresupuestoCaja(payload),
     onSuccess: () => invalidate()
   });
 }

@@ -3,12 +3,14 @@ import { apiEndpoints } from "@/shared/api/endpoints";
 import {
   createPresupuestoCajaPayloadSchema,
   duplicarPresupuestoCajaPayloadSchema,
+  importarPresupuestoCajaPayloadSchema,
   presupuestoCajaDeleteResponseSchema,
   presupuestoCajaListResponseSchema,
   presupuestoCajaResponseSchema,
   updatePresupuestoCajaPayloadSchema,
   type CreatePresupuestoCajaPayload,
   type DuplicarPresupuestoCajaPayload,
+  type ImportarPresupuestoCajaPayload,
   type UpdatePresupuestoCajaPayload
 } from "@/features/presupuestoCaja/model/presupuestoCaja.schema";
 
@@ -43,6 +45,11 @@ export async function updatePresupuestoCaja(id: number, payload: UpdatePresupues
 
 export async function deletePresupuestoCaja(id: number) {
   return deleteRequest({ url: apiEndpoints.cajaChica.presupuestoById(id), schema: presupuestoCajaDeleteResponseSchema });
+}
+
+export async function importarPresupuestoCaja(payload: ImportarPresupuestoCajaPayload) {
+  const body = importarPresupuestoCajaPayloadSchema.parse(payload);
+  return postRequest({ url: apiEndpoints.cajaChica.presupuestosImportar, body, schema: presupuestoCajaResponseSchema });
 }
 
 export async function duplicarPresupuestoCaja(id: number, payload: DuplicarPresupuestoCajaPayload) {

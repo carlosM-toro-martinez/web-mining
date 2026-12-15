@@ -15,6 +15,7 @@ const partidaDeRemesaSchema = z.object({
   presupuestoId: z.number().int().positive(),
   descripcion: z.string().min(1),
   montoPresupuestado: z.union([z.string(), z.number()]),
+  cantidad: z.string().nullable().optional(),
   activo: z.boolean()
 });
 
@@ -27,6 +28,8 @@ export const presupuestoCajaSchema = z.object({
   activo: z.boolean(),
   // "Otros gastos": existe sola cada mes y no recibe dinero del banco.
   esPorDefecto: z.boolean().optional(),
+  // Saldo del presupuesto del mes anterior (sale en la solicitud en Excel).
+  saldoAnterior: z.union([z.string(), z.number()]).optional(),
   createdAt: z.string(),
   caja: cajaRef.optional(),
   partidas: z.array(partidaDeRemesaSchema).optional(),
@@ -58,6 +61,17 @@ export const duplicarPresupuestoCajaPayloadSchema = z.object({
   cajaId: z.number().int().positive().optional()
 });
 
+export const importarPresupuestoCajaPayloadSchema = z.object({
+  cajaId: z.number().int().positive(),
+  anio: z.number().int().min(2000).max(2100),
+  mes: z.number().int().min(1).max(12),
+  nombre: z.string().trim().min(1, "El nombre es obligatorio."),
+  saldoAnterior: z.number().min(0).optional(),
+  partidas: z
+    .array(z.object({ descripcion: z.string().trim().min(1), cantidad: z.string().optional(), monto: z.number().positive() }))
+    .min(1, "El Excel no trae ninguna fila con precio.")
+});
+
 export const presupuestoCajaListResponseSchema = z.object({ success: z.boolean(), data: z.array(presupuestoCajaSchema) });
 export const presupuestoCajaResponseSchema = z.object({ success: z.boolean(), data: presupuestoCajaSchema });
 export const presupuestoCajaDeleteResponseSchema = z.object({ success: z.boolean() });
@@ -65,4 +79,5 @@ export const presupuestoCajaDeleteResponseSchema = z.object({ success: z.boolean
 export type PresupuestoCaja = z.infer<typeof presupuestoCajaSchema>;
 export type CreatePresupuestoCajaPayload = z.infer<typeof createPresupuestoCajaPayloadSchema>;
 export type UpdatePresupuestoCajaPayload = z.infer<typeof updatePresupuestoCajaPayloadSchema>;
+export type ImportarPresupuestoCajaPayload = z.infer<typeof importarPresupuestoCajaPayloadSchema>;
 export type DuplicarPresupuestoCajaPayload = z.infer<typeof duplicarPresupuestoCajaPayloadSchema>;
