@@ -34,6 +34,7 @@ export interface GastosCajaQueryParams {
   informacionIncompleta?: "true" | "false";
   sinPartida?: "true";
   posiblesRepetidos?: "true";
+  sinRespaldo?: "true";
   orden?: "fecha_desc" | "fecha_asc" | "monto_desc" | "monto_asc";
   page?: number;
   limit?: number;

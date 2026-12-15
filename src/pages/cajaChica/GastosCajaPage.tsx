@@ -1,6 +1,7 @@
 import { FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  FileWarning,
   Ban,
   Calculator,
   CheckCircle2,
@@ -369,6 +370,7 @@ export function GastosCajaPage() {
   const [filtroClasificacion, setFiltroClasificacion] = useState<"" | "true" | "false">("");
   const [soloRepetidos, setSoloRepetidos] = useState(false);
   const [soloSinPartida, setSoloSinPartida] = useState(false);
+  const [soloSinRespaldo, setSoloSinRespaldo] = useState(false);
   const [orden, setOrden] = useState<OrdenGastos>("fecha_desc");
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [pagina, setPagina] = useState(1);
@@ -397,6 +399,7 @@ export function GastosCajaPage() {
     informacionIncompleta: filtroClasificacion || undefined,
     posiblesRepetidos: soloRepetidos ? "true" : undefined,
     sinPartida: soloSinPartida ? "true" : undefined,
+    sinRespaldo: soloSinRespaldo ? "true" : undefined,
     orden,
     page: pagina,
     limit: 20
@@ -418,6 +421,7 @@ export function GastosCajaPage() {
   const handleCambiarClasificacion = conReinicioDePagina(setFiltroClasificacion);
   const handleAlternarRepetidos = () => conReinicioDePagina(setSoloRepetidos)(!soloRepetidos);
   const handleAlternarSinPartida = () => conReinicioDePagina(setSoloSinPartida)(!soloSinPartida);
+  const handleAlternarSinRespaldo = () => conReinicioDePagina(setSoloSinRespaldo)(!soloSinRespaldo);
   const handleCambiarOrden = conReinicioDePagina(setOrden);
 
   const filtrosActivos = [
@@ -429,7 +433,8 @@ export function GastosCajaPage() {
     filtroMontoMax,
     filtroClasificacion,
     soloRepetidos,
-    soloSinPartida
+    soloSinPartida,
+    soloSinRespaldo
   ].filter(Boolean).length;
 
   function handleLimpiarFiltros() {
@@ -443,6 +448,7 @@ export function GastosCajaPage() {
     setFiltroClasificacion("");
     setSoloRepetidos(false);
     setSoloSinPartida(false);
+    setSoloSinRespaldo(false);
     setOrden("fecha_desc");
     setFiltroFechaInicio("");
     setFiltroFechaFin("");
@@ -1607,6 +1613,15 @@ export function GastosCajaPage() {
               className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${soloSinPartida ? "border-[var(--color-warning)] bg-[var(--color-warning)]/18 text-[var(--color-warning)]" : "border-[var(--color-border-soft)] text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)]"}`}
             >
               <AlertTriangle size={13} /> Sin partida
+            </button>
+            <button
+              type="button"
+              aria-pressed={soloSinRespaldo}
+              onClick={() => handleAlternarSinRespaldo()}
+              title="Facturas, recibos y contratos de retención que todavía no tienen su n° de respaldo"
+              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${soloSinRespaldo ? "border-[var(--color-warning)] bg-[var(--color-warning)]/18 text-[var(--color-warning)]" : "border-[var(--color-border-soft)] text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)]"}`}
+            >
+              <FileWarning size={13} /> Sin respaldo
             </button>
           </div>
 
