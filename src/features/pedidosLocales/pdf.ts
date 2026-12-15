@@ -64,7 +64,7 @@ export function descargarPedidoPdf(p: Pedido) {
 
   let y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
   if (p.nota) {
-    const lineas = doc.splitTextToSize(`Nota: ${p.nota}`, ancho - margen * 2);
+    const lineas = doc.splitTextToSize(`Para qué se necesita: ${p.nota}`, ancho - margen * 2);
     doc.text(lineas, margen, y);
     y += lineas.length * 5 + 4;
   }

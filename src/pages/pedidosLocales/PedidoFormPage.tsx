@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CloudOff, Minus, PackageSearch, Plus, Search, Send, StickyNote, Trash2, Wifi, X } from "lucide-react";
+import { ArrowLeft, CloudOff, Minus, PackageSearch, Plus, Search, Send, Trash2, Wifi, X } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { pedidosApi, type EmpresaPedido, type LineaNueva, type ProductoCatalogo } from "@/features/pedidosLocales/api";
 import { ElegirProveedor, type ProveedorElegido } from "@/features/pedidosLocales/ElegirProveedor";
@@ -18,6 +18,7 @@ import {
 } from "@/features/pedidosLocales/offline";
 import { FiltroEmpresa, UNIDADES, cantidadTexto } from "@/features/pedidosLocales/ui";
 import { mensajeDeError } from "@/shared/api/core/apiError";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useToast } from "@/shared/ui/toast/ToastProvider";
 
 interface LineaForm extends LineaNueva {
@@ -62,7 +63,7 @@ export function PedidoFormPage() {
   const [areaId, setAreaId] = useState<number | null>(null);
   const [empresa, setEmpresa] = useState<EmpresaPedido>("MARTE");
   const [nota, setNota] = useState("");
-  const [verNota, setVerNota] = useState(false);
+  const [pidiendoMotivo, setPidiendoMotivo] = useState(false);
   const [lineas, setLineas] = useState<LineaForm[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -83,7 +84,6 @@ export function PedidoFormPage() {
       setAreaId(p.area.id);
       setEmpresa(p.empresa);
       setNota(p.nota ?? "");
-      setVerNota(Boolean(p.nota));
       setLineas(p.lineas.map((l) => ({ clave: claveLinea(), productoId: l.producto?.id ?? null, codigo: l.producto?.codigo ?? null, descripcion: l.descripcion, unidad: l.unidad, cantidad: l.cantidad, esServicio: l.esServicio, ...(l.proveedorSugerido ? { proveedorSugerido: l.proveedorSugerido } : {}), ...(l.precioSugerido ? { precioSugerido: l.precioSugerido } : {}) })));
       setCargado(true);
     } else if (modo === "local") {
@@ -92,7 +92,6 @@ export function PedidoFormPage() {
           setAreaId(item.payload.areaId);
           setEmpresa(item.payload.empresa ?? "MARTE");
           setNota(item.payload.nota ?? "");
-          setVerNota(Boolean(item.payload.nota));
           setLineas(item.payload.lineas.map((l) => ({ ...l, clave: claveLinea(), codigo: null, proveedor: l.proveedorId ? { id: l.proveedorId, nombre: "Proveedor elegido" } : null })));
         }
         setCargado(true);
@@ -103,7 +102,6 @@ export function PedidoFormPage() {
           setAreaId(g.valor.areaId);
           setEmpresa(g.valor.empresa ?? "MARTE");
           setNota(g.valor.nota);
-          setVerNota(Boolean(g.valor.nota));
           setLineas(g.valor.lineas);
         }
         setCargado(true);
@@ -162,13 +160,14 @@ export function PedidoFormPage() {
     const lista: string[] = [];
     if (areaId == null) lista.push("Elige el área.");
     if (lineas.length === 0) lista.push("Agrega al menos una cosa.");
+    if (nota.trim().length < 5) lista.push("Escribe para qué se necesita.");
     lineas.forEach((l, i) => {
       if (!l.descripcion.trim()) lista.push(`La línea ${i + 1} no dice qué es.`);
       if (!(l.cantidad > 0)) lista.push(`"${l.descripcion || `Línea ${i + 1}`}": falta la cantidad.`);
       if (!l.unidad.trim()) lista.push(`"${l.descripcion || `Línea ${i + 1}`}": falta la unidad.`);
     });
     return lista;
-  }, [areaId, lineas]);
+  }, [areaId, lineas, nota]);
 
   const enviar = async () => {
     if (problemas.length) {
@@ -494,30 +493,40 @@ export function PedidoFormPage() {
       )}
       <div ref={finRef} />
 
-      {/* Nota */}
-      {verNota ? (
-        <label className="block space-y-1">
-          <span className="text-sm font-semibold text-[var(--color-on-surface-variant)]">Nota (opcional): para qué es, urgencia…</span>
+      <ConfirmDialog
+        open={pidiendoMotivo}
+        title="¿Para qué lo necesitas?"
+        confirmLabel={modo === "servidor" ? "Guardar cambios" : enLinea ? "Enviar pedido" : "Guardar en el teléfono"}
+        cancelLabel="Volver"
+        confirmDisabled={nota.trim().length < 5}
+        onCancel={() => setPidiendoMotivo(false)}
+        onConfirm={() => {
+          setPidiendoMotivo(false);
+          void enviar();
+        }}
+      >
+        <label className="block space-y-2">
+          <span className="text-sm text-[var(--color-on-surface-variant)]">
+            Explica por qué se necesita este pedido (para qué trabajo es, urgencia…). Es obligatorio: sin esto no se puede enviar.
+          </span>
           <textarea
+            autoFocus
             value={nota}
             onChange={(e) => setNota(e.target.value)}
-            rows={3}
+            rows={4}
             maxLength={500}
+            placeholder="Ej.: Para reparar la bomba del nivel 2; se necesita esta semana."
             className="w-full rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface-container-low)] px-3 py-2 outline-none focus:border-[var(--color-primary)]"
           />
         </label>
-      ) : (
-        <button type="button" onClick={() => setVerNota(true)} className="flex items-center gap-2 text-sm font-semibold text-[var(--color-primary)]">
-          <StickyNote size={16} /> Agregar una nota (opcional)
-        </button>
-      )}
+      </ConfirmDialog>
 
       {/* Botón fijo abajo */}
       <div className="fixed inset-x-0 bottom-0 z-[35] border-t border-[var(--color-border-soft)] bg-[var(--color-surface)] px-4 py-3 lg:left-20">
         <div className="mx-auto max-w-2xl">
           <button
             type="button"
-            onClick={() => void enviar()}
+            onClick={() => (problemas.filter((x) => x !== "Escribe para qué se necesita.").length ? void enviar() : setPidiendoMotivo(true))}
             disabled={enviando || lineas.length === 0}
             className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--color-primary)] px-6 py-4 text-lg font-bold text-[var(--color-on-primary)] shadow-lg transition disabled:opacity-40"
           >

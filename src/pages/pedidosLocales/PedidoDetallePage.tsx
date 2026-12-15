@@ -245,7 +245,7 @@ export function PedidoDetallePage() {
         <Dato titulo="Área" valor={p.area.nombre} />
         <Dato titulo="Pidió" valor={p.solicitante.nombre} />
       </dl>
-      {p.nota ? <p className="flex items-start gap-2 rounded-xl bg-[var(--color-surface-container)] p-3 text-sm"><StickyNote size={16} className="mt-0.5 shrink-0" /> {p.nota}</p> : null}
+      {p.nota ? <p className="flex items-start gap-2 rounded-xl bg-[var(--color-surface-container)] p-3 text-sm"><StickyNote size={16} className="mt-0.5 shrink-0" /> <span><strong>Para qué se necesita:</strong> {p.nota}</span></p> : null}
 
       {esMio && p.editable ? (
         <div className="flex flex-wrap gap-3">
