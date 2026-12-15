@@ -281,11 +281,11 @@ export function construirFormulario(solicitud: SolicitudPago, opciones: Opciones
     if (tipo === "ADMINISTRADOR") return cargo || ROTULO_FIRMA[tipo];
     return cargo ? `${ROTULO_FIRMA[tipo]} ${cargo}` : ROTULO_FIRMA[tipo];
   };
-  // Dos filas de dos, en el orden en que se firma: Elaboró y Revisó arriba, VºBº y Administración abajo.
+  // Dos filas de dos: Elaboró y Revisó arriba; Administración y, al final, el VºBº del superintendente abajo.
   // Cada una con su línea para firmar a mano, su nombre y su cargo.
   const parejas: TipoFirma[][] = [
     ["ELABORADO", "REVISADO"],
-    ["VISTO_BUENO", "ADMINISTRADOR"]
+    ["ADMINISTRADOR", "VISTO_BUENO"]
   ];
   const columnas: Array<[number, number]> = [
     [1, 4],
