@@ -248,7 +248,7 @@ export function construirHojaSolicitud(solicitud: SolicitudPresupuesto, opciones
   alturas[T + 15] = 15.75;
   const maxFila = T + 18;
   hoja["!rows"] = Array.from({ length: maxFila }, (_, i) => (alturas[i + 1] ? { hpt: alturas[i + 1]! } : {}));
-  hoja["!pageSetup"] = { orientation: "portrait", fitToWidth: 1, fitToHeight: 0 } as XLSX.PageSetup;
+  hoja["!pageSetup"] = { orientation: "portrait", fitToWidth: 1, fitToHeight: 0 } as unknown as Hoja["!pageSetup"];
   hoja["!sheetPr"] = { pageSetUpPr: { fitToPage: true } } as unknown as Hoja["!sheetPr"];
   return hoja;
 }
