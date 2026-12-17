@@ -11,6 +11,7 @@ import { ValesPage } from "@/pages/inventory/ValesPage";
 import { ValesHistoricosPage } from "@/pages/inventory/ValesHistoricosPage";
 import { EntregasPage } from "@/pages/inventory/EntregasPage";
 import { PedidosCompraPage } from "@/pages/inventory/PedidosCompraPage";
+import { EnviosPage } from "@/pages/envios/EnviosPage";
 import { RecepcionComprasPage } from "@/pages/inventory/RecepcionComprasPage";
 import { ProveedoresPage } from "@/pages/inventory/ProveedoresPage";
 import { StockActualPage } from "@/pages/inventory/StockActualPage";
@@ -124,6 +125,9 @@ export function AppRouter() {
           </Route>
           <Route element={<PermisoRoute recurso="tareas.areas" accion="gestionar" />}>
             <Route path="/tareas/areas" element={<TareasAreasPage />} />
+          </Route>
+          <Route element={<PermisoRoute recurso="pedidosLocales.envios" />}>
+            <Route path="/envios" element={<EnviosPage />} />
           </Route>
           {/* Pedidos locales: jefes de área (por ser jefes) y permisos del módulo; funciona sin internet */}
           <Route element={<PedidosLocalesRoute />}>
