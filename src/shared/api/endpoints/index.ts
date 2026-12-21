@@ -14,6 +14,7 @@ import { reportesEndpoints } from "@/shared/api/endpoints/reportes.endpoints";
 import { pedidosEndpoints } from "@/shared/api/endpoints/pedidos.endpoints";
 import { inventarioImportEndpoints } from "@/shared/api/endpoints/inventarioImport.endpoints";
 import { notificacionesEndpoints, tareasEndpoints } from "@/shared/api/endpoints/tareas.endpoints";
+import { actividadesExtraEndpoints } from "@/shared/api/endpoints/actividadesExtra.endpoints";
 import { eppEndpoints } from "@/shared/api/endpoints/epp.endpoints";
 import { ambientalEndpoints } from "@/shared/api/endpoints/ambiental.endpoints";
 import { parametrosLogisticaEndpoints } from "@/shared/api/endpoints/parametrosLogistica.endpoints";
@@ -48,6 +49,7 @@ export const apiEndpoints = {
   epp: eppEndpoints,
   tareas: tareasEndpoints,
   notificaciones: notificacionesEndpoints,
+  actividadesExtra: actividadesExtraEndpoints,
   ambiental: ambientalEndpoints,
   parametrosLogistica: parametrosLogisticaEndpoints,
   transportistas: transportistasEndpoints,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CalendarDays, Check, Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarDays, Check, Pencil, Trash2 } from "lucide-react";
 import type { ReporteDiaPayload, Tarea } from "@/features/tareas/model/tareas.schema";
 import { ProgressBar } from "@/features/tareas/components/charts";
 import { inputTarea } from "@/features/tareas/components/TareaModal";
@@ -31,11 +31,13 @@ interface Props {
   onCambiar: (tarea: Tarea, cambio: CambioDia) => void;
   onEditar: (tarea: Tarea) => void;
   onEliminar: (tarea: Tarea) => void;
+  // Si se indica, cada tarea ofrece registrarse como actividad extra (fuera de horario)
+  onActividadExtra?: (tarea: Tarea) => void;
 }
 
 // Actividades del día, como el formulario en papel: INICIO · FINAL · TAREA · %.
 // Se llena aquí mismo, sin ventanas: qué tarea se trabajó, de qué hora a qué hora y cuánto se avanzó.
-export function ActividadesDia({ tareas, onCambiar, onEditar, onEliminar }: Props) {
+export function ActividadesDia({ tareas, onCambiar, onEditar, onEliminar, onActividadExtra }: Props) {
   if (tareas.length === 0) {
     return (
       <div className="px-5 py-12 text-center text-sm text-[var(--color-on-surface-variant)]">
@@ -56,7 +58,7 @@ export function ActividadesDia({ tareas, onCambiar, onEditar, onEliminar }: Prop
       </div>
       <ul className="divide-y divide-[var(--color-border-soft)]">
         {tareas.map((t) => (
-          <FilaActividad key={t.id} tarea={t} onCambiar={(c) => onCambiar(t, c)} onEditar={() => onEditar(t)} onEliminar={() => onEliminar(t)} />
+          <FilaActividad key={t.id} tarea={t} onCambiar={(c) => onCambiar(t, c)} onEditar={() => onEditar(t)} onEliminar={() => onEliminar(t)} {...(onActividadExtra ? { onActividadExtra: () => onActividadExtra(t) } : {})} />
         ))}
       </ul>
     </div>
@@ -67,12 +69,14 @@ function FilaActividad({
   tarea,
   onCambiar,
   onEditar,
-  onEliminar
+  onEliminar,
+  onActividadExtra
 }: {
   tarea: Tarea;
   onCambiar: (c: CambioDia) => void;
   onEditar: () => void;
   onEliminar: () => void;
+  onActividadExtra?: () => void;
 }) {
   const completa = tarea.estado === "COMPLETADA";
   const cancelada = tarea.estado === "CANCELADA";
@@ -198,6 +202,11 @@ function FilaActividad({
       </div>
 
       <div className="flex gap-1 lg:justify-end">
+        {onActividadExtra && !cancelada ? (
+          <button type="button" onClick={onActividadExtra} aria-label="Registrar como actividad extra" title="Registrar como actividad extra (fuera de horario)" className="rounded-lg p-2 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)] hover:text-[var(--color-primary)]">
+            <CalendarClock size={16} />
+          </button>
+        ) : null}
         {tarea.puedeEditarTodo ? (
           <button type="button" onClick={onEditar} aria-label="Editar tarea" className="rounded-lg p-2 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container-highest)] hover:text-[var(--color-primary)]">
             <Pencil size={16} />

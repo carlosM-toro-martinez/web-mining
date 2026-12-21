@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ChevronLeft,
@@ -32,6 +32,8 @@ import { ActividadesDia, minutosEntre, textoDuracion, type CambioDia } from "@/f
 import { TareaModal, inputTarea } from "@/features/tareas/components/TareaModal";
 import { PARTE_META, esFinDeSemana, fechaLarga, sumarDias } from "@/features/tareas/lib/tareasUi";
 import { hacerOGuardar } from "@/features/tareas/offline/parteOffline";
+import { ActividadesExtraDelDia } from "@/features/actividadesExtra/components/ActividadesExtraDelDia";
+import { useActividadesContextoQuery } from "@/features/actividadesExtra/hooks/useActividadesExtra";
 import { descargarParteExcel, descargarPartePdf, imprimirParte } from "@/features/tareas/lib/tareasExport";
 
 const card = "rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)]";
@@ -44,6 +46,8 @@ export function ParteDiarioPage() {
   const { showError, showSuccess } = useToast();
   const [params, setParams] = useSearchParams();
   const contexto = useTareasContextoQuery();
+  const navigate = useNavigate();
+  const puedeRegistrarExtra = useActividadesContextoQuery().data?.puedeRegistrar ?? false;
   const equipo = useEquipoQuery();
 
   const hoy = contexto.data?.hoy;
@@ -301,6 +305,16 @@ export function ParteDiarioPage() {
               onCambiar={cambiarTarea}
               onEditar={(t) => setModal({ tarea: t })}
               onEliminar={(t) => setABorrar(t)}
+              {...(puedeRegistrarExtra
+                ? {
+                    onActividadExtra: (t: Tarea) => {
+                      const q = new URLSearchParams({ nueva: "1", titulo: t.titulo, fecha, tarea: String(t.id) });
+                      if (t.horaInicio) q.set("desde", t.horaInicio);
+                      if (t.horaFin) q.set("hasta", t.horaFin);
+                      navigate(`/tareas/actividades-extra?${q.toString()}`);
+                    }
+                  }
+                : {})}
             />
           </article>
 
@@ -318,6 +332,8 @@ export function ParteDiarioPage() {
 
             </>
           )}
+
+          <ActividadesExtraDelDia userId={parte.usuario.id} fecha={fecha} />
 
           <PanelRevision parte={parte} fecha={fecha} esPropio={esPropio} />
         </>

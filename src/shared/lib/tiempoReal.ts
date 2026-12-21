@@ -35,6 +35,7 @@ export function useTiempoReal(activo: boolean) {
       void qc.invalidateQueries({ queryKey: ["notificaciones"] });
       void qc.invalidateQueries({ queryKey: ["tareas"] });
       void qc.invalidateQueries({ queryKey: ["envios"] });
+      void qc.invalidateQueries({ queryKey: ["actividades-extra"] });
       void qc.invalidateQueries({ queryKey: ["pedidos-locales"] });
       void qc.invalidateQueries({ queryKey: ["pedidosLocales"], predicate: (q) => q.queryKey[1] !== "catalogo" && q.queryKey[1] !== "contexto" });
     });

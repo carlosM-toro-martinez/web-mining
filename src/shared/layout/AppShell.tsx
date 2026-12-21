@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { usePermisos } from "@/features/auth/hooks/usePermisos";
+import { useActividadesContextoQuery } from "@/features/actividadesExtra/hooks/useActividadesExtra";
 import { useContextoPedidos } from "@/features/pedidosLocales/hooks";
 import { useColaPedidos } from "@/features/pedidosLocales/offline";
 import { useTheme } from "@/shared/theme/ThemeProvider";
@@ -64,6 +65,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const { user, isAdmin, canManageUsers, logout } = useAuth();
   const { can, canAny } = usePermisos();
+  const mostrarActividadesExtra = useActividadesContextoQuery().data?.mostrarMenu ?? false;
   const { mode, toggleMode } = useTheme();
   // Pedidos locales: lo ven los jefes de área y quien tenga permisos del módulo
   const pedidosContexto = useContextoPedidos();
@@ -105,6 +107,10 @@ export function AppShell() {
       { label: "Historial y revisión", icon: ClipboardList, to: "/tareas/partes" },
       { label: "Avance de tareas", icon: ChartColumn, to: "/tareas/avance" }
     ];
+    // Actividades extra: jefes, quien tenga permisos y quien participa en alguna
+    if (mostrarActividadesExtra) {
+      items.push({ label: "Actividades extra", icon: CalendarClock, to: "/tareas/actividades-extra" });
+    }
     if (can("tareas.organigrama", "ver")) {
       items.push({ label: "Organigrama", icon: Network, to: "/tareas/organigrama" });
     }
@@ -112,7 +118,7 @@ export function AppShell() {
       items.push({ label: "Áreas de trabajo", icon: UsersRound, to: "/tareas/areas" });
     }
     return items;
-  }, [can]);
+  }, [can, mostrarActividadesExtra]);
 
   const otherNavItems = useMemo(() => {
     const items: NavItem[] = [];

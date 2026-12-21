@@ -67,6 +67,7 @@ import { PartesPage } from "@/pages/tareas/PartesPage";
 import { TareasAvancePage } from "@/pages/tareas/TareasAvancePage";
 import { OrganigramaPage } from "@/pages/tareas/OrganigramaPage";
 import { TareasAreasPage } from "@/pages/tareas/TareasAreasPage";
+import { ActividadesExtraPage } from "@/pages/tareas/ActividadesExtraPage";
 import { EppRoute } from "@/app/router/guards/EppRoute";
 import { PedidosLocalesRoute } from "@/app/router/guards/PedidosLocalesRoute";
 import { CotizacionesPage } from "@/pages/pedidosLocales/CotizacionesPage";
@@ -120,6 +121,8 @@ export function AppRouter() {
           <Route path="/tareas" element={<ParteDiarioPage />} />
           <Route path="/tareas/partes" element={<PartesPage />} />
           <Route path="/tareas/avance" element={<TareasAvancePage />} />
+          {/* Actividades extra: todos pueden abrirla; lo que ven y hacen lo decide el servidor */}
+          <Route path="/tareas/actividades-extra" element={<ActividadesExtraPage />} />
           <Route element={<PermisoRoute recurso="tareas.organigrama" />}>
             <Route path="/tareas/organigrama" element={<OrganigramaPage />} />
           </Route>
