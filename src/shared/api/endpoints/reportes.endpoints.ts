@@ -16,5 +16,7 @@ export const reportesEndpoints = {
   cuadroSuministros: "/api/reportes/cuadro-suministros",
   saldosIniciales: "/api/reportes/saldos-iniciales",
   anulacionesEntradas: "/api/reportes/anulaciones-entradas",
-  anulacionesSalidas: "/api/reportes/anulaciones-salidas"
+  anulacionesSalidas: "/api/reportes/anulaciones-salidas",
+  herramientasTrabajador: "/api/reportes/herramientas-trabajador",
+  herramientasTrabajadorSolicitantes: "/api/reportes/herramientas-trabajador/solicitantes"
 } as const;

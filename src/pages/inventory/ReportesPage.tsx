@@ -1618,6 +1618,16 @@ const REPORT_GROUPS = [
     )
   },
   {
+    title: "Herramientas",
+    reports: [
+      {
+        type: "herramientas-trabajador",
+        title: "Herramientas por trabajador",
+        description: "Escoge trabajadores y mira qué herramientas recibieron y cuándo (Excel en formato kardex)."
+      }
+    ]
+  },
+  {
     title: "Control y auditoria",
     reports: [
       ...INVENTORY_REPORTS.filter((report) =>

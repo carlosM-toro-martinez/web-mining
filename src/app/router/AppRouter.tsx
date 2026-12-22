@@ -16,6 +16,7 @@ import { RecepcionComprasPage } from "@/pages/inventory/RecepcionComprasPage";
 import { ProveedoresPage } from "@/pages/inventory/ProveedoresPage";
 import { StockActualPage } from "@/pages/inventory/StockActualPage";
 import { ReportesPage } from "@/pages/inventory/ReportesPage";
+import { HerramientasTrabajadorPage } from "@/pages/inventory/HerramientasTrabajadorPage";
 import { PedidosPage } from "@/pages/inventory/PedidosPage";
 import { InventarioImportPage } from "@/pages/inventory/InventarioImportPage";
 import { StockInicialEditorPage } from "@/pages/inventory/StockInicialEditorPage";
@@ -190,6 +191,7 @@ export function AppRouter() {
                 path="/inventario/reportes"
                 element={<Navigate to="/inventario/reportes/bin-card" replace />}
               />
+              <Route path="/inventario/reportes/herramientas-trabajador" element={<HerramientasTrabajadorPage />} />
               <Route path="/inventario/reportes/:tipo" element={<ReportesPage />} />
             </Route>
             <Route element={<PermisoRoute recurso="inventario.contabilidad" />}>
