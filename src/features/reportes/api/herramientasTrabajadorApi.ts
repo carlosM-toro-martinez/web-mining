@@ -24,6 +24,7 @@ const herramientaSchema = z.object({
   codigo: z.string(),
   nombre: z.string(),
   unidad: z.string(),
+  inicio: z.number(),
   total: z.number(),
   entregas: z.array(entregaSchema)
 });

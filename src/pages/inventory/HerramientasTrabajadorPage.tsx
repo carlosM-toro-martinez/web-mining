@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
-import { FileSpreadsheet, Search, Wrench } from "lucide-react";
+import { Search, Wrench } from "lucide-react";
 import { SubrouteBackButton } from "@/shared/ui/SubrouteBackButton";
 import {
   useHerramientasTrabajadorQuery,
   useSolicitantesHerramientasQuery,
   type HerramientasTrabajadorParams
 } from "@/features/reportes/api/herramientasTrabajadorApi";
-import { exportHerramientasTrabajadorExcel } from "@/features/reportes/lib/herramientasExport";
+import { HerramientasResultados } from "@/pages/inventory/HerramientasResultados";
+import { exportHerramientasKardexClasicoExcel, exportHerramientasTrabajadorExcel } from "@/features/reportes/lib/herramientasExport";
 
 const inputClassName =
   "w-full rounded-lg border border-[var(--color-border-soft)] bg-[var(--color-surface-container-highest)] px-3 py-2.5 text-sm text-[var(--color-on-surface)] outline-none transition focus:border-[var(--color-primary)] focus:ring-1 focus:ring-[var(--color-primary)]";
@@ -17,7 +18,6 @@ const fmtFecha = (iso: string) => {
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
 };
-const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export function HerramientasTrabajadorPage() {
@@ -27,7 +27,7 @@ export function HerramientasTrabajadorPage() {
 
   const [busqueda, setBusqueda] = useState("");
   const [seleccion, setSeleccion] = useState<Set<string>>(() => new Set());
-  const [desde, setDesde] = useState(`${hoy.slice(0, 4)}-01-01`);
+  const [desde, setDesde] = useState(`${hoy.slice(0, 7)}-01`);
   const [hasta, setHasta] = useState(hoy);
   const [aplicado, setAplicado] = useState<HerramientasTrabajadorParams | null>(null);
   const [escogidos, setEscogidos] = useState(0);
@@ -128,12 +128,16 @@ export function HerramientasTrabajadorPage() {
 
         <div className="space-y-3">
           <p className={labelClassName}>2. Desde y hasta qué fecha</p>
+          <div className="flex gap-2 text-xs">
+            <button type="button" onClick={() => setDesde(`${hoy.slice(0, 7)}-01`)} className="rounded-lg border border-[var(--color-border-soft)] px-2.5 py-1.5 font-semibold hover:border-[var(--color-primary)]">Este mes</button>
+            <button type="button" onClick={() => setDesde(`${hoy.slice(0, 4)}-01-01`)} className="rounded-lg border border-[var(--color-border-soft)] px-2.5 py-1.5 font-semibold hover:border-[var(--color-primary)]">Todo el año</button>
+          </div>
           <div>
-            <label className={labelClassName}>Desde</label>
+            <label className={labelClassName}>Desde (cuántas tenían al empezar)</label>
             <input type="date" className={inputClassName} value={desde} onChange={(e) => setDesde(e.target.value)} />
           </div>
           <div>
-            <label className={labelClassName}>Hasta</label>
+            <label className={labelClassName}>Hasta (cuántas tienen a esa fecha)</label>
             <input type="date" className={inputClassName} value={hasta} onChange={(e) => setHasta(e.target.value)} />
           </div>
           {fechasInvalidas && <p className="text-xs text-red-500">La fecha "desde" no puede ser mayor que "hasta".</p>}
@@ -150,70 +154,16 @@ export function HerramientasTrabajadorPage() {
       </article>
 
       {aplicado && (
-        <article className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-[var(--color-on-surface-variant)]">
-              Del {fmtFecha(aplicado.fechaInicio)} al {fmtFecha(aplicado.fechaFin)} ·{" "}
-              {reporteQuery.isLoading ? "cargando..." : `${trabajadores.length} de ${escogidos} trabajadores con herramientas`}
-            </p>
-            <button
-              type="button"
-              disabled={trabajadores.length === 0}
-              onClick={() => exportHerramientasTrabajadorExcel({ trabajadores, fechaInicio: aplicado.fechaInicio, fechaFin: aplicado.fechaFin })}
-              className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-border-soft)] px-4 py-2 text-sm font-bold hover:border-[var(--color-primary)] disabled:opacity-40"
-            >
-              <FileSpreadsheet size={16} /> Descargar Excel (formato kardex)
-            </button>
-          </div>
-
-          {reporteQuery.isError && <p className="text-sm text-red-500">No se pudo generar el reporte.</p>}
-          {!reporteQuery.isLoading && !reporteQuery.isError && trabajadores.length === 0 && (
-            <p className="rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)] p-5 text-sm">
-              Los trabajadores escogidos no recibieron herramientas en esas fechas.
-            </p>
-          )}
-
-          {trabajadores.map((t) => (
-            <section key={t.id} className="overflow-hidden rounded-xl border border-[var(--color-border-soft)] bg-[var(--color-surface-container-low)]">
-              <h2 className="border-b border-[var(--color-border-soft)] bg-[var(--color-surface-container-high)] px-4 py-3 text-base font-extrabold">
-                {t.nombre}
-                <span className="ml-2 text-xs font-semibold text-[var(--color-on-surface-variant)]">
-                  {t.herramientas.length} herramienta{t.herramientas.length === 1 ? "" : "s"}
-                </span>
-              </h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="text-xs uppercase tracking-wider text-[var(--color-on-surface-variant)]">
-                    <tr>
-                      <th className="px-4 py-2">Herramienta</th>
-                      <th className="px-4 py-2 text-right">Total</th>
-                      <th className="px-4 py-2">Cuándo se entregó</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {t.herramientas.map((h) => (
-                      <tr key={h.codigo} className="border-t border-[var(--color-border-soft)] align-top">
-                        <td className="px-4 py-2 font-semibold">{h.nombre}</td>
-                        <td className="whitespace-nowrap px-4 py-2 text-right font-bold">
-                          {fmtNum(h.total)} <span className="text-xs font-normal text-[var(--color-on-surface-variant)]">{h.unidad.toLowerCase()}</span>
-                        </td>
-                        <td className="px-4 py-2">
-                          <ul className="space-y-0.5">
-                            {h.entregas.map((e, i) => (
-                              <li key={i} className="text-xs">
-                                <span className="font-bold">{fmtFecha(e.fecha)}</span> · {fmtNum(e.cantidad)} · vale {e.vale}
-                              </li>
-                            ))}
-                          </ul>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ))}
-        </article>
+        <HerramientasResultados
+          trabajadores={trabajadores}
+          fechaInicio={aplicado.fechaInicio}
+          fechaFin={aplicado.fechaFin}
+          cargando={reporteQuery.isLoading}
+          error={reporteQuery.isError}
+          escogidos={escogidos}
+          onExcel={() => exportHerramientasTrabajadorExcel({ trabajadores, fechaInicio: aplicado.fechaInicio, fechaFin: aplicado.fechaFin })}
+          onExcelClasico={() => exportHerramientasKardexClasicoExcel({ trabajadores, fechaInicio: aplicado.fechaInicio, fechaFin: aplicado.fechaFin })}
+        />
       )}
     </section>
   );
