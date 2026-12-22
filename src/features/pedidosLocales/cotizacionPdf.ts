@@ -2,6 +2,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import logoMarte from "@/features/solicitudesPago/assets/logo-marte.png?inline";
+import firmaSuperintendente from "@/features/pedidosLocales/assets/firma-superintendente.png?inline";
 import type { Cotizacion } from "@/features/pedidosLocales/api";
 import { cantidadTexto, fechaLarga } from "@/features/pedidosLocales/ui";
 
@@ -9,6 +10,9 @@ export const codigoCotizacion = (c: Pick<Cotizacion, "numero" | "anio">) => `COT
 
 const AZUL: [number, number, number] = [20, 40, 75];
 const GRIS: [number, number, number] = [95, 105, 120];
+
+// La solicitud de cotización sale firmada por el superintendente, lista para enviar sin imprimirla.
+const SUPERINTENDENTE = { nombre: "Zenón Canaviri A.", cargo: "Superintendente · Mina Lipeña" };
 
 export function descargarCotizacionPdf(c: Cotizacion) {
   const doc = new jsPDF({ unit: "mm", format: "letter" });
@@ -110,16 +114,27 @@ export function descargarCotizacionPdf(c: Cotizacion) {
     fy += 8;
   }
 
-  // Firma de quien solicita
-  const yf = Math.min(Math.max(fy + 14, alto - 42), alto - 34);
+  // Firma del superintendente, centrada, con su firma sobre la línea
+  const altoFirma = 19;
+  const anchoFirma = (altoFirma * 530) / 335;
+  if (fy + altoFirma + 22 > alto - 20) {
+    doc.addPage();
+    fy = 24;
+  }
+  const yf = Math.min(Math.max(fy + altoFirma + 6, alto - 42), alto - 34);
+  const centro = ancho / 2;
+  doc.addImage(firmaSuperintendente, "PNG", centro - anchoFirma / 2, yf - altoFirma + 1.5, anchoFirma, altoFirma);
   doc.setDrawColor(0, 0, 0);
-  doc.line(margen, yf, margen + 62, yf);
+  doc.setLineWidth(0.3);
+  doc.line(centro - 31, yf, centro + 31, yf);
+  doc.setTextColor(0, 0, 0);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
-  doc.text(c.creadoPor.nombre, margen + 31, yf + 5, { align: "center" });
+  doc.text(SUPERINTENDENTE.nombre, centro, yf + 5, { align: "center" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
-  doc.text("Empresa Minera MARTE S.R.L.", margen + 31, yf + 9.5, { align: "center" });
+  doc.text(SUPERINTENDENTE.cargo, centro, yf + 9.5, { align: "center" });
+  doc.text("Empresa Minera MARTE S.R.L.", centro, yf + 14, { align: "center" });
 
   // Pie con el número de página
   const paginas = doc.getNumberOfPages();
