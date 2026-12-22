@@ -37,7 +37,10 @@ export function MinerArt({ className }: MinerArtProps) {
     return <img src={minerImage} alt="" aria-hidden="true" className={className} />;
   }
   return (
-    <div className={`relative ${className ?? ""}`} aria-hidden="true">
+    // El contenedor conserva tal cual las clases de posición de cada pantalla (fixed / absolute);
+    // el dibujo va dentro de otro contenedor propio para no pisarlas.
+    <div className={className} aria-hidden="true">
+      <div className="relative h-full w-full">
       <img src={minerImage} alt="" className="block h-full w-full object-contain" />
       <svg viewBox="0 0 1024 1024" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
         <style>{ESTILO}</style>
@@ -72,6 +75,7 @@ export function MinerArt({ className }: MinerArtProps) {
           </g>
         </g>
       </svg>
+      </div>
     </div>
   );
 }
