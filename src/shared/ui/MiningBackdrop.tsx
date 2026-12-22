@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import minerImage from "@/assets/miner.png";
+import { MinerArt } from "@/shared/ui/MinerArt";
 
 type MiningBackdropVariant = "auth" | "app";
 
@@ -42,12 +42,7 @@ export function MiningBackdrop({ variant = "app" }: MiningBackdropProps) {
           } as CSSProperties}
         />
       </div>
-      <img
-        src={minerImage}
-        alt=""
-        aria-hidden="true"
-        className={`pointer-events-none absolute bottom-6 right-6 h-36 w-36 md:h-44 md:w-44 ${palette.logoOpacity} drop-shadow-[0_0_36px_rgba(255,177,75,0.9)]`}
-      />
+      <MinerArt className={`pointer-events-none absolute bottom-6 right-6 h-36 w-36 md:h-44 md:w-44 ${palette.logoOpacity} drop-shadow-[0_0_36px_rgba(255,177,75,0.9)]`} />
       <p
         className={`pointer-events-none absolute left-6 top-6 text-[18px] font-bold uppercase tracking-[0.22em] md:text-[18px] ${palette.labelOpacity}`}
       >

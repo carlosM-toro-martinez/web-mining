@@ -52,7 +52,7 @@ import { useActividadesContextoQuery } from "@/features/actividadesExtra/hooks/u
 import { useContextoPedidos } from "@/features/pedidosLocales/hooks";
 import { useColaPedidos } from "@/features/pedidosLocales/offline";
 import { useTheme } from "@/shared/theme/ThemeProvider";
-import minerImage from "@/assets/miner.png";
+import { MinerArt } from "@/shared/ui/MinerArt";
 
 interface NavItem {
   label: string;
@@ -851,12 +851,7 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <img
-        src={minerImage}
-        alt=""
-        aria-hidden="true"
-        className="app-shell__miner pointer-events-none fixed right-5 z-30 h-24 w-24 opacity-90 md:h-28 md:w-28"
-      />
+      <MinerArt className="app-shell__miner pointer-events-none fixed right-5 z-30 h-24 w-24 opacity-90 md:h-28 md:w-28" />
     </div>
   );
 }

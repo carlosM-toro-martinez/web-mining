@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import backgroundImage from "@/assets/background.jpeg";
-import minerImage from "@/assets/miner.png";
+import { MinerArt } from "@/shared/ui/MinerArt";
 
 export const authLayoutClassName =
   "auth-layout relative flex min-h-screen items-center justify-center overflow-hidden bg-cover bg-center bg-no-repeat p-6 text-[var(--color-on-surface)]";
@@ -50,12 +50,7 @@ export function AuthMiningBackdrop() {
           JVD Sistema Minero Integral
         </p>
       </div>
-      <img
-        src={minerImage}
-        alt=""
-        aria-hidden="true"
-        className="auth-miner-image pointer-events-none absolute top-1 right-6 z-20 h-24 w-24 opacity-95 drop-shadow-[0_0_20px_rgba(245,201,136,0.45)] md:h-32 md:w-32"
-      />
+      <MinerArt className="auth-miner-image pointer-events-none absolute top-1 right-6 z-20 h-24 w-24 opacity-95 drop-shadow-[0_0_20px_rgba(245,201,136,0.45)] md:h-32 md:w-32" />
     </>
   );
 }
