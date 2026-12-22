@@ -905,6 +905,7 @@ function FallaConLoteModal({
   const anularMutation = useAnularLoteMutation();
   const cambiarEstadoMutation = useCambiarEstadoVehiculoMutation();
   const [motivo, setMotivo] = useState("");
+  const [liberar, setLiberar] = useState(false);
   const enviando = anularMutation.isPending || cambiarEstadoMutation.isPending;
 
   async function handleConfirmar() {
@@ -914,7 +915,7 @@ function FallaConLoteModal({
       return;
     }
     try {
-      await anularMutation.mutateAsync({ id: lote.id, payload: { motivo: motivo.trim() } });
+      await anularMutation.mutateAsync({ id: lote.id, payload: { motivo: motivo.trim(), ...(liberar ? { liberarCorrelativo: true } : {}) } });
       await cambiarEstadoMutation.mutateAsync({ id: vehiculo.id, payload: { estado: estadoDestino, motivo: motivo.trim() } });
       showSuccess(`Lote ${lote.correlativo} anulado. ${vehiculo.placa} pasó a ${COLUMNA_LABEL[estadoDestino]}.`);
       onClose();
@@ -965,6 +966,14 @@ function FallaConLoteModal({
               placeholder="Ej. falla en el motor a mitad de camino"
             />
           </div>
+
+          <label className="flex items-start gap-2 text-xs text-[var(--color-on-surface-variant)]">
+            <input type="checkbox" checked={liberar} onChange={(e) => setLiberar(e.target.checked)} className="mt-0.5" />
+            <span>
+              <strong>Liberar el N° del lote</strong>: queda libre y el próximo lote lo toma, para que la serie no
+              tenga huecos.
+            </span>
+          </label>
 
           <button
             type="button"
@@ -1266,15 +1275,19 @@ function LoteActivoModal({ vehiculo, onClose }: { vehiculo: Vehiculo; onClose: (
     );
   }
 
-  function handleAnular() {
+  function handleAnular(liberarCorrelativo = false) {
     if (!lote) return;
-    const motivo = window.prompt("Motivo de la anulación del lote:");
+    const motivo = window.prompt(
+      liberarCorrelativo
+        ? "Motivo de la anulación del lote (su número quedará libre para el próximo lote):"
+        : "Motivo de la anulación del lote:"
+    );
     if (!motivo || !motivo.trim()) return;
     anularMutation.mutate(
-      { id: lote.id, payload: { motivo: motivo.trim() } },
+      { id: lote.id, payload: { motivo: motivo.trim(), ...(liberarCorrelativo ? { liberarCorrelativo: true } : {}) } },
       {
         onSuccess: () => {
-          showSuccess("Lote anulado.");
+          showSuccess(liberarCorrelativo ? "Lote anulado y su número quedó libre." : "Lote anulado.");
           onClose();
         },
         onError: (error) => showError(normalizeError(error, "No se pudo anular el lote."))
@@ -1596,14 +1609,25 @@ function LoteActivoModal({ vehiculo, onClose }: { vehiculo: Vehiculo; onClose: (
               ) : null}
 
               {lote.estadoLote !== "LIQUIDADO" && lote.estadoLote !== "ANULADO" ? (
+              <>
                 <button
                   type="button"
-                  onClick={handleAnular}
+                  onClick={() => handleAnular()}
                   disabled={anularMutation.isPending}
                   className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-error)]/45 px-4 py-2 text-sm font-semibold text-[var(--color-error)] disabled:opacity-50"
                 >
                   <Ban size={14} /> Anular lote
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleAnular(true)}
+                  disabled={anularMutation.isPending}
+                  title="Anula el lote y deja libre su número: el próximo lote lo toma y la serie no queda con huecos"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-error)]/45 px-4 py-2 text-sm font-semibold text-[var(--color-error)] disabled:opacity-50"
+                >
+                  <Ban size={14} /> Anular y liberar N°
+                </button>
+              </>
               ) : null}
             </div>
           )}

@@ -1061,14 +1061,18 @@ export function LotesDespachoPage() {
     );
   }
 
-  function handleAnular(id: string) {
-    const motivo = window.prompt("Motivo de la anulación del lote:");
+  function handleAnular(id: string, liberarCorrelativo = false) {
+    const motivo = window.prompt(
+      liberarCorrelativo
+        ? "Motivo de la anulación del lote (su número quedará libre para el próximo lote):"
+        : "Motivo de la anulación del lote:"
+    );
     if (!motivo || !motivo.trim()) return;
 
     anularMutation.mutate(
-      { id, payload: { motivo: motivo.trim() } },
+      { id, payload: { motivo: motivo.trim(), ...(liberarCorrelativo ? { liberarCorrelativo: true } : {}) } },
       {
-        onSuccess: () => showSuccess("Lote anulado."),
+        onSuccess: () => showSuccess(liberarCorrelativo ? "Lote anulado y su número quedó libre." : "Lote anulado."),
         onError: (error) => showError(normalizeError(error, "No se pudo anular el lote."))
       }
     );
@@ -1833,6 +1837,7 @@ export function LotesDespachoPage() {
                   ) : null}
 
                   {lote.estadoLote !== "LIQUIDADO" && lote.estadoLote !== "ANULADO" ? (
+                  <>
                     <button
                       type="button"
                       onClick={() => handleAnular(lote.id)}
@@ -1841,6 +1846,16 @@ export function LotesDespachoPage() {
                     >
                       <Ban size={14} /> Anular lote
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAnular(lote.id, true)}
+                      disabled={anularMutation.isPending}
+                      title="Anula el lote y deja libre su número: el próximo lote lo toma y la serie no queda con huecos"
+                      className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-error)]/45 px-4 py-2 text-sm font-semibold text-[var(--color-error)] disabled:opacity-50"
+                    >
+                      <Ban size={14} /> Anular y liberar N°
+                    </button>
+                  </>
                   ) : null}
                 </div>
               )}

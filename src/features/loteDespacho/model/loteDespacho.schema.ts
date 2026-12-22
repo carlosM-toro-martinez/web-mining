@@ -174,7 +174,9 @@ export const registrarCombustibleEntregadoPayloadSchema = z.object({
 });
 
 export const anularLotePayloadSchema = z.object({
-  motivo: z.string().trim().min(1, "Debes indicar el motivo de la anulación.")
+  motivo: z.string().trim().min(1, "Debes indicar el motivo de la anulación."),
+  // true = el número del lote queda libre y lo toma el próximo lote.
+  liberarCorrelativo: z.boolean().optional()
 });
 
 export const transbordarLotePayloadSchema = z.object({
